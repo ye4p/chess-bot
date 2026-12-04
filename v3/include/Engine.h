@@ -5,6 +5,13 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <cstdint>
+#include <bit>
+
+
+
+inline constexpr int MAX_DEPTH = 256;
+inline constexpr int MAX_MOVES = 218;
+
 
 class Move {
 public:
@@ -43,7 +50,7 @@ public:
     constexpr Move(uint8_t from, uint8_t to, uint8_t status);
     constexpr Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t ply_counter, uint8_t half_move_clock);
 
-    uint16_t get_data() const;
+    uint64_t get_data() const;
     uint8_t from() const;
     uint8_t to() const;
     uint8_t status() const;
@@ -63,29 +70,35 @@ private:
     uint64_t data_;
 };
 
+
+//
+//  Helpers
+//
+
+constexpr uint8_t get_lsb(uint64_t bb) {
+    return std::countr_zero(bb);
+}
+
+constexpr uint8_t pop_lsb(uint64_t& bb) {
+    uint8_t res = std::countr_zero(bb);
+    bb &= bb - 1;
+    return res;
+}
+
+
+//
+//  Board
+//
+
 class Board {
 public:
-    Board();
+    constexpr Board();
     inline void set_bit(uint8_t bb_index, uint8_t sq);
     inline void clear_bit(uint8_t bb_index, uint8_t sq);
     inline bool is_big_set(uint8_t bb_index, uint8_t sq);
     inline int8_t piece_on(uint8_t sq);
 
-
-    // Initialization
-    uint64_t mask_pawn_attacks(int side, int square);
-    uint64_t mask_pawn_push(int side, int square, int push);
-    uint64_t mask_knight_attacks(int square);
-    uint64_t mask_king_attacks(int square);
-    uint64_t mask_bishop_attacks(int square);
-    uint64_t mask_rook_attacks(int square);
-
-    void generate_knight_moves();
-    void generate_king_moves();
-    void generate_pawn_moves();
-    // void generate_bishop_moves();
-    // void generate_rook_moves();
-
+    
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;
@@ -111,27 +124,403 @@ private:
 
 class Engine {
 public:
-    constexpr Engine();
+    Engine() {
+        generate_king_moves();
+        generate_pawn_moves();
+        generate_knight_moves();
+        generate_bishop_moves();
+        generate_rook_moves();
+    }
+
+
+    //
+    //  Move pregeneration
+    //
+
+    constexpr uint64_t mask_pawn_attacks(int side, int square)
+    {
+        uint64_t attack = 0ULL;
+
+        int rank = square / 8;
+        int file = square % 8;
+
+        int f1 = file + 1;
+        int f2 = file - 1;
+        int r = rank + (!side ? +1 : -1);
+
+        if (r >= 0 && r < 8 && f1 >= 0 && f1 < 8)
+        {
+            attack |= (1ULL << (r * 8 + f1));
+        }
+        if (r >= 0 && r < 8 && f2 >= 0 && f2 < 8)
+        {
+            attack |= (1ULL << (r * 8 + f2));
+        }
+       return attack;
+    }
+
+    constexpr uint64_t mask_pawn_push(int side, int square, int push)
+    {
+        uint64_t attack = 0ULL;
+        int rank = square / 8;
+        int file = square % 8;
+        int dir = (side ? -1 : 1);
+        int r = rank + (push * dir);
+        if (r >= 0 && r < 8)
+        {
+            attack |= (1ULL << (r * 8 + file));
+        }
+        return attack;
+    }
+
+    constexpr uint64_t mask_knight_attacks(int square)
+    {
+        uint64_t attacks = 0ULL;
+
+        int rank = square / 8;
+        int file = square % 8;
+
+        int dr[] = {-2, -1, 1, 2, 2, 1, -1, -2};
+        int df[] = {1, 2, 2, 1, -1, -2, -2, -1};
+
+        for (int i = 0; i < 8; i++)
+        {
+            int r = rank + dr[i];
+            int f = file + df[i];
+
+            if (r >= 0 && r < 8 && f >= 0 && f < 8)
+            {
+                attacks |= (1ULL << (r * 8 + f));
+            }
+        }
+       return attacks;
+    }
+
+    constexpr uint64_t mask_king_attacks(int square)
+    {
+        uint64_t attacks = 0ULL;
+
+        int rank = square / 8;
+        int file = square % 8;
+
+        int dr[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+        int df[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+
+        for (int i = 0; i < 8; i++)
+        {
+            int r = rank + dr[i];
+            int f = file + df[i];
+            if (r >= 0 && r < 8 && f >= 0 && f < 8)
+            {
+                attacks |= (1ULL << (r * 8 + f));
+            }
+        }
+        // if (attacks > 0)
+        // {
+        //     displayBoard(attacks);
+        // }
+        return attacks;
+    }
+
+    constexpr uint64_t mask_bishop_attacks(int square)
+    {
+        uint64_t attacks = 0ULL;
+
+        int rank = square / 8;
+        int file = square % 8;
+
+        int dr[] = {-1, -1, 1, 1};
+        int df[] = {-1, 1, -1, 1};
+
+        for (int i = 0; i < 4; i++)
+        {
+            int r = rank + dr[i];
+            int f = file + df[i];
+            while (r > 0 && r < 7 && f > 0 && f < 7)
+            {
+                attacks |= (1ULL << (r * 8 + f));
+                r += dr[i];
+                f += df[i];
+            }
+        }
+        return attacks;
+    }
+
+    constexpr uint64_t mask_rook_attacks(int square)
+    {
+        uint64_t attacks = 0ULL;
+
+        int rank = square / 8;
+        int file = square % 8;
+
+        int dr[] = {0, 0, -1, 1};
+        int df[] = {-1, 1, 0, 0};
+
+        for (int i = 0; i < 4; i++)
+        {
+            int r = rank + dr[i];
+            int f = file + df[i];
+            while (((r > 0 && r < 7) || ((rank == 0 || rank == 7) && df[i] != 0)) && ((f > 0 && f < 7) || ((file == 0 || file == 7) && dr[i] != 0)))
+            {
+                attacks |= (1ULL << (r * 8 + f));
+                r += dr[i];
+                f += df[i];
+            }
+        }
+       return attacks;
+    }
+
+    constexpr void generate_knight_moves()
+    {
+        for (int i = 0; i < 64; i++)
+        {
+            knight_masks_[i] = mask_knight_attacks(i);
+        }
+    }
+
+    constexpr void generate_king_moves()
+    {
+        for (int i = 0; i < 64; i++)
+        {
+            king_masks_[i] = mask_king_attacks(i);
+        }
+    }
+
+    constexpr void generate_pawn_moves()
+    {
+        for (int i = 0; i < 64; i++)
+        {
+            pawn_masks_[0][i] = mask_pawn_attacks(0, i);
+            pawn_masks_[1][i] = mask_pawn_attacks(1, i);
+            pawn_push_[0][i] = mask_pawn_push(0, i, 1);
+            pawn_push_[1][i] = mask_pawn_push(1, i, 1);
+            pawn_double_push_[0][i] = mask_pawn_push(0, i, 2);
+            pawn_double_push_[1][i] = mask_pawn_push(1, i, 2);
+        }
+    }
+
+    constexpr void generate_bishop_moves()
+    {
+        for (int i = 0; i < 64; i++)
+        {
+            bishop_masks_[i] = mask_bishop_attacks(i);
+            bishop_relevant_bits_[i] = std::popcount(bishop_masks_[i]);
+
+            int occupancy_count = 1 << bishop_relevant_bits_[i];
+
+            // Generating all occupancies and attacks
+            for (int j = 0; j < occupancy_count; j++)
+            {
+                uint64_t occupancy = set_occupancy(j, bishop_relevant_bits_[i], bishop_masks_[i]);
+
+                // Computing exact attacks for this occupancy (smhw related to ray tracing)
+                uint64_t attacks = bishop_attacks_from_occupancy(i, occupancy);
+
+                // Filling magic attack table
+                int magic_index = (occupancy * BISHOP_MAGICS[i]) >> (64 - bishop_relevant_bits_[i]);
+                bishop_attacks_[i][magic_index] = attacks;
+            }
+        }
+    }
+
+    constexpr void generate_rook_moves()
+    {
+        for (int i = 0; i < 64; i++)
+        {
+            // gen all attack masks and relevant bits
+            rook_masks_[i] = mask_rook_attacks(i);
+            rook_relevant_bits_[i] = std::popcount(rook_masks_[i]);
+
+            uint64_t occupancy_count = 1 << rook_relevant_bits_[i];
+
+            for (uint64_t j = 0; j < occupancy_count; j++)
+            {
+                uint64_t occupancy = set_occupancy(j, rook_relevant_bits_[i], rook_masks_[i]);
+                uint64_t attacks = rook_attacks_from_occupancy(i, occupancy);
+
+                int magic_index = (occupancy * ROOK_MAGICS[i]) >> (64 - rook_relevant_bits_[i]);
+                rook_attacks_[i][magic_index] = attacks;
+            }
+        }
+    }
+
+    constexpr uint64_t set_occupancy(int index, int bits, uint64_t mask)
+    {
+        uint64_t occupancy = 0ULL;
+        for (int i = 0; i < bits; i++)
+        {
+            uint8_t square = get_lsb(mask);
+            mask &= mask - 1;
+            if (index & (1 << i))
+            {
+                occupancy |= (1ULL << square);
+            }
+        }
+        return occupancy;
+    }
+
+    constexpr uint64_t bishop_attacks_from_occupancy(int square, uint64_t blockers)
+    {
+        uint64_t attacks = 0ULL;
+        int r = square / 8;
+        int f = square % 8;
+
+        // NE
+        for (int i = r + 1, j = f + 1; i <= 7 && j <= 7; i++, j++)
+        {
+            attacks |= (1ULL << (i * 8 + j));
+            if (blockers & (1ULL << (i * 8 + j)))
+                break;
+        }
+        // NW
+        for (int i = r + 1, j = f - 1; i <= 7 && j >= 0; i++, j--)
+        {
+            attacks |= (1ULL << (i * 8 + j));
+            if (blockers & (1ULL << (i * 8 + j)))
+                break;
+        }
+        // SE
+        for (int i = r - 1, j = f + 1; i >= 0 && j <= 7; i--, j++)
+        {
+            attacks |= (1ULL << (i * 8 + j));
+            if (blockers & (1ULL << (i * 8 + j)))
+                break;
+        }
+        // SW
+        for (int i = r - 1, j = f - 1; i >= 0 && j >= 0; i--, j--)
+        {
+            attacks |= (1ULL << (i * 8 + j));
+            if (blockers & (1ULL << (i * 8 + j)))
+                break;
+        }
+        return attacks;
+    }
+
+    constexpr uint64_t rook_attacks_from_occupancy(int square, uint64_t blockers)
+    {
+        uint64_t attacks = 0ULL;
+        int r = square / 8;
+        int f = square % 8;
+        // N
+        for (int i = r + 1; i <= 7; i++)
+        {
+            attacks |= (1ULL << (i * 8 + f));
+            if (blockers & (1ULL << (i * 8 + f)))
+                break;
+        }
+        // S
+        for (int i = r - 1; i >= 0; i--)
+        {
+            attacks |= (1ULL << (i * 8 + f));
+            if (blockers & (1ULL << (i * 8 + f)))
+                break;
+        }
+        // E
+        for (int j = f + 1; j <= 7; j++)
+        {
+            attacks |= (1ULL << (r * 8 + j));
+            if (blockers & (1ULL << (r * 8 + j)))
+                break;
+        }
+        // W
+        for (int j = f - 1; j >= 0; j--)
+        {
+            attacks |= (1ULL << (r * 8 + j));
+            if (blockers & (1ULL << (r * 8 + j)))
+                break;
+        }
+        return attacks;
+    }
+
+
 private:
-    constinit uint64_t BISHOP_MAGICS[] = {10415965774840320, 289360158742577153, 361423018515501088, 1130325870650113, 1140605891706882, 571771950465056, 9656281805703372800, 577027559150723074, 578787387895840904, 288265594891993168, 216177218848948232, 288234894466220418, 432488509601751040, 2242008581504, 20833548538742784, 288515154101035008, 2884625999062960144, 9876535279798782976, 40532439621177600, 2402679208066236420, 144713339591721216, 9259963925572256768, 633464744315200, 4902744342806006016, 171171970279836160, 13983681241065980424, 289395961690604544, 2312624796942336002, 149181875196297280, 577025901550669824, 4613944692638352899, 595602704286370848, 4653150659152896, 158398396302356, 76605178459456004, 4630903284805664896, 2955496060151177224, 4847157439369379968, 14641114015498368, 2306026637405258752, 21691199853273088, 9372063401183830049, 5188164571357024256, 86975906718991106, 9227880038991465473, 668641666269312, 72624954958676992, 2886885435068383264, 10448633194663151888, 583271702987800705, 88100584833344, 4627484181667250194, 9007251084017664, 4757701682303926784, 2260699279794240, 580982498172896001, 565158246351876, 55178467666436114, 4362667072, 9224779411875301377, 12685232776803387904, 602678472278528, 2382439395874702340, 18158469983043616};
-    constinit uint64_t ROOK_MAGICS[] = {9259401108821016592, 18014467231055937, 72067489913110592, 36034947420532736, 36033195199725634, 144117387166320688, 1333101224383218176, 2341872905780478080, 2891592586085302272, 844566806675456, 5764748329311273088, 1162210247558365217, 10376856531882746368, 2814838226027008, 1516024233154085124, 1153202981227758848, 72198881420509216, 45040669200502784, 1267187419521028, 144680337901881408, 141287311292416, 4223224300961930, 13194273886241, 9572348239872068, 598694818824192, 45036274373885984, 281754151682576, 40536804358094912, 144415359045470208, 5068750759920640, 564410242860560, 6917670873232212036, 5908793150863835168, 720787115369046016, 9009694647525392, 141252926377986, 7322861794509202448, 1190076270285815816, 9592672713588082704, 76561760701644873, 1152991892714061824, 4652230785117732864, 585608964226547748, 937032577150156832, 9381006819972907136, 563517024501776, 289637897072607236, 36029099831066628, 288512401454678528, 4665742545555329152, 1301826067579136, 35220074070272, 5228687964074180736, 42977985921550337, 864708725070496768, 576482764154749440, 4689444031338389762, 1450722174938648706, 90142499166752898, 7066174342404571205, 587157420298470434, 281492157104657, 36047523345989764, 9346390164234};
- 
+     inline static constexpr uint64_t BISHOP_MAGICS[] = {
+        10415965774840320ULL, 289360158742577153ULL,
+        361423018515501088ULL, 1130325870650113ULL,
+        1140605891706882ULL, 571771950465056ULL,
+        9656281805703372800ULL, 577027559150723074ULL,
+        578787387895840904ULL, 288265594891993168ULL,
+        216177218848948232ULL, 288234894466220418ULL,
+        432488509601751040ULL, 2242008581504ULL,
+        20833548538742784ULL, 288515154101035008ULL,
+        2884625999062960144ULL, 9876535279798782976ULL,
+        40532439621177600ULL, 2402679208066236420ULL,
+        144713339591721216ULL, 9259963925572256768ULL,
+        633464744315200ULL, 4902744342806006016ULL,
+        171171970279836160ULL, 13983681241065980424ULL,
+        289395961690604544ULL, 2312624796942336002ULL,
+        149181875196297280ULL, 577025901550669824ULL,
+        4613944692638352899ULL, 595602704286370848ULL,
+        4653150659152896ULL, 158398396302356ULL,
+        76605178459456004ULL, 4630903284805664896ULL,
+        2955496060151177224ULL, 4847157439369379968ULL,
+        14641114015498368ULL, 2306026637405258752ULL,
+        21691199853273088ULL, 9372063401183830049ULL,
+        5188164571357024256ULL, 86975906718991106ULL,
+        9227880038991465473ULL, 668641666269312ULL,
+        72624954958676992ULL, 2886885435068383264ULL,
+        10448633194663151888ULL, 583271702987800705ULL,
+        88100584833344ULL, 4627484181667250194ULL,
+        9007251084017664ULL, 4757701682303926784ULL,
+        2260699279794240ULL, 580982498172896001ULL,
+        565158246351876ULL, 55178467666436114ULL,
+        4362667072ULL, 9224779411875301377ULL,
+        12685232776803387904ULL, 602678472278528ULL,
+        2382439395874702340ULL, 18158469983043616ULL
+    };
+
+    inline static constexpr uint64_t ROOK_MAGICS[] = {
+        9259401108821016592ULL, 18014467231055937ULL,
+        72067489913110592ULL, 36034947420532736ULL,
+        36033195199725634ULL, 144117387166320688ULL,
+        1333101224383218176ULL, 2341872905780478080ULL,
+        2891592586085302272ULL, 844566806675456ULL,
+        5764748329311273088ULL, 1162210247558365217ULL,
+        10376856531882746368ULL, 2814838226027008ULL,
+        1516024233154085124ULL, 1153202981227758848ULL,
+        72198881420509216ULL, 45040669200502784ULL,
+        1267187419521028ULL, 144680337901881408ULL,
+        141287311292416ULL, 4223224300961930ULL,
+        13194273886241ULL, 9572348239872068ULL,
+        598694818824192ULL, 45036274373885984ULL,
+        281754151682576ULL, 40536804358094912ULL,
+        144415359045470208ULL, 5068750759920640ULL,
+        564410242860560ULL, 6917670873232212036ULL,
+        5908793150863835168ULL, 720787115369046016ULL,
+        9009694647525392ULL, 141252926377986ULL,
+        7322861794509202448ULL, 1190076270285815816ULL,
+        9592672713588082704ULL, 76561760701644873ULL,
+        1152991892714061824ULL, 4652230785117732864ULL,
+        585608964226547748ULL, 937032577150156832ULL,
+        9381006819972907136ULL, 563517024501776ULL,
+        289637897072607236ULL, 36029099831066628ULL,
+        288512401454678528ULL, 4665742545555329152ULL,
+        1301826067579136ULL, 35220074070272ULL,
+        5228687964074180736ULL, 42977985921550337ULL,
+        864708725070496768ULL, 576482764154749440ULL,
+        4689444031338389762ULL, 1450722174938648706ULL,
+        90142499166752898ULL, 7066174342404571205ULL,
+        587157420298470434ULL, 281492157104657ULL,
+        36047523345989764ULL, 9346390164234ULL
+    };
+
     // Bitboard masks with attacks:
-    uint64_t pawn_masks_[2][64];
-    uint64_t pawn_push_[2][64];
-    uint64_t pawn_double_push_[2][64];
-    uint64_t knight_masks_[64];
-    uint64_t king_masks_[64];
-    uint64_t bishop_masks_[64];
-    uint64_t rook_masks_[64];
+    uint64_t pawn_masks_[2][64]{};
+    uint64_t pawn_push_[2][64]{};
+    uint64_t pawn_double_push_[2][64]{};
+    uint64_t knight_masks_[64]{};
+    uint64_t king_masks_[64]{};
+    uint64_t bishop_masks_[64]{};
+    uint64_t rook_masks_[64]{};
 
 
-    uint64_t bishop_relevant_bits_[64];
-    uint64_t rook_relevant_bits_[64];
+    uint64_t bishop_relevant_bits_[64]{};
+    uint64_t rook_relevant_bits_[64]{};
 
     //  Magic bbs
-    uint64_t bishop_attacks_[64][512];
-    uint64_t rook_attacks_[64][4096];
+    uint64_t bishop_attacks_[64][512]{};
+    uint64_t rook_attacks_[64][4096]{};
 
-    friend Board b;
+    friend class Board;
 };
+
