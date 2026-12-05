@@ -85,7 +85,11 @@ bool Move::is_capture() const {
     return (data_ >> 12) & 0b0100;
 }
 
-constexpr Board::Board() : castling_rights_(0b0000), en_passant_square_(-1), half_move_clock_(0), side_to_move_(false) {
+//
+//  Board
+//
+
+constexpr Board::Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), half_move_clock_(0), side_to_move_(false), parent_(parent) {
     bbs_.fill(0ULL);
     occupancies_.fill(0ULL);
     mailbox_.fill(-1);
@@ -94,10 +98,19 @@ constexpr Board::Board() : castling_rights_(0b0000), en_passant_square_(-1), hal
     half_move_clock_ = 0;
     side_to_move_ = 0;
 
-        // init_zobrist();
+    // init_zobrist();
     // initTT();
     // historyCount = 0;
 }
+
+void Board::set_bit(uint64_t& bb, uint8_t sq) {
+    bb |= 1ULL << sq;
+}
+
+void Board::clear_bit(uint64_t& bb, uint8_t sq) {
+    bb &= ~(1ULL << sq);
+}
+
 
 
 
@@ -107,4 +120,18 @@ constexpr Board::Board() : castling_rights_(0b0000), en_passant_square_(-1), hal
 //  Engine
 //
 
+uint64_t Engine::get_bishop_attacks(uint8_t square, uint64_t board_occupancy)
+{
+    board_occupancy &= bishop_masks[square];
 
+    int index = (board_occupancy * BISHOP_MAGICS[square]) >> (64 - bishop_relevant_bits[square]);
+    return bishop_attacks[square][index];
+}
+
+uint64_t Engine::get_rook_attacks(uint8_t square, uint64_t board_occupancy)
+{
+    board_occupancy &= rook_masks[square];
+
+    int index = (board_occupancy * ROOK_MAGICS[square]) >> (64 - rook_relevant_bits[square]);
+    return rook_attacks[square][index];
+}

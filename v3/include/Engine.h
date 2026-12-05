@@ -1,3 +1,4 @@
+#pragma once
 #include <vector>
 #include <array>
 #include <iostream>
@@ -90,15 +91,20 @@ constexpr uint8_t pop_lsb(uint64_t& bb) {
 //  Board
 //
 
+enum class Color : bool {
+    White = false,
+    Black = true,
+};
+
 class Board {
 public:
-    constexpr Board();
-    inline void set_bit(uint8_t bb_index, uint8_t sq);
-    inline void clear_bit(uint8_t bb_index, uint8_t sq);
-    inline bool is_big_set(uint8_t bb_index, uint8_t sq);
-    inline int8_t piece_on(uint8_t sq);
+    constexpr Board(Engine& parent);
+    void set_bit(uint64_t& bb, uint8_t sq);
+    void clear_bit(uint64_t& bb, uint8_t sq);
 
-    
+    template<Color side_to_move>
+    uint32_t generate_moves(uint32_t offset);
+
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;
@@ -109,18 +115,22 @@ private:
 
     std::array<int8_t, 64> mailbox_;
 
-    uint8_t castling_rights_; // = 0b0000; // 1st - white king, 2nd - white queen, 3rd - black king, 4th - black queen
+    uint8_t castling_rights_; // 1st - white king, 2nd - white queen, 3rd - black king, 4th - black queen
 
-    int8_t en_passant_square_; // = -1;
+    int8_t en_passant_square_;
 
-    uint8_t ply_counter_; // = 0;
+    uint8_t ply_counter_;
 
     uint8_t half_move_clock_;
 
-    bool side_to_move_; // = 0;
+    Color side_to_move_;
 
     std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_;
+
+    Engine& engine_; // Needed to read pregenerated moves and to interact with transposition tables
 };
+
+#include "../src/Board.tpp"
 
 class Engine {
 public:
@@ -215,10 +225,6 @@ public:
                 attacks |= (1ULL << (r * 8 + f));
             }
         }
-        // if (attacks > 0)
-        // {
-        //     displayBoard(attacks);
-        // }
         return attacks;
     }
 
@@ -432,6 +438,8 @@ public:
         return attacks;
     }
 
+    uint64_t get_bishop_attacks(uint8_t square, uint64_t board_occupancy);
+    uint64_t get_rook_attacks(uint8_t square, uint64_t board_occupancy);
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
