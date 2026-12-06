@@ -7,11 +7,44 @@
 #include <unordered_set>
 #include <cstdint>
 #include <bit>
+#include <algorithm>
 
 
 
 inline constexpr int MAX_DEPTH = 256;
 inline constexpr int MAX_MOVES = 218;
+
+    // 0000 - quiet
+    // 0001 - pawn double push
+    // 0010 - king castle
+    // 0011 - queen castle
+    // 0100 - capture
+    // 0101 - en passant
+    // 1000 - knight promotion
+    // 1001 - bishop promotion
+    // 1010 - rook promotion
+    // 1011 - queen promotion
+    // 1100 - knight promotion + capture
+    // 1101 - bishop promotion + capture
+    // 1110 - rook promotion + capture
+    // 1111 - queen promotion + capture
+
+enum class MoveStatus : uint8_t {
+    Quiet                  = 0b0000,
+    PawnDoublePush         = 0b0001,
+    KingCastle             = 0b0010,
+    QueenCastle            = 0b0011,
+    Capture                = 0b0100,
+    EnPassant              = 0b0101,
+    KnightPromotion        = 0b1000,
+    BishopPromotion        = 0b1001,
+    RookPromotion          = 0b1010,
+    QueenPromotion         = 0b1011,
+    KnightPromotionCapture = 0b1100,
+    BishopPromotionCapture = 0b1101,
+    RookPromotionCapture   = 0b1110,
+    QueenPromotionCapture  = 0b1111,
+};
 
 
 class Move {
@@ -29,23 +62,6 @@ public:
     // 8 signed(4) - en passant square
     // 8 - ply counter
     // 8 - half move clock
-
-    // NEW WAY - 4 bits for variations:
-    // 0000 - quiet
-    // 0001 - pawn double push
-    // 0010 - king castle
-    // 0011 - queen castle
-    // 0100 - capture
-    // 0101 - en passant
-    // 1000 - knight promotion
-    // 1001 - bishop promotion
-    // 1010 - rook promotion
-    // 1011 - queen promotion
-    // 1100 - knight promotion + capture
-    // 1101 - bishop promotion + capture
-    // 1110 - rook promotion + capture
-    // 1111 - queen promotion + capture
-
 
     constexpr Move();
     constexpr Move(uint8_t from, uint8_t to, uint8_t status);
@@ -140,6 +156,7 @@ public:
         generate_knight_moves();
         generate_bishop_moves();
         generate_rook_moves();
+        generate_between();
     }
 
 
@@ -441,6 +458,8 @@ public:
     uint64_t get_bishop_attacks(uint8_t square, uint64_t board_occupancy);
     uint64_t get_rook_attacks(uint8_t square, uint64_t board_occupancy);
 
+    void generate_between();
+
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
         10415965774840320ULL, 289360158742577153ULL,
@@ -528,6 +547,8 @@ private:
     //  Magic bbs
     uint64_t bishop_attacks_[64][512]{};
     uint64_t rook_attacks_[64][4096]{};
+
+    uint64_t between_[64][64]{};
 
     friend class Board;
 };

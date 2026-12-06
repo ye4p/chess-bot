@@ -135,3 +135,53 @@ uint64_t Engine::get_rook_attacks(uint8_t square, uint64_t board_occupancy)
     int index = (board_occupancy * ROOK_MAGICS[square]) >> (64 - rook_relevant_bits[square]);
     return rook_attacks[square][index];
 }
+
+void Engine::generate_between() {
+    auto get_sq = [](size_t ver, size_t hor) {
+        return ver * 8 + hor;
+    };
+
+    for (size_t i = 0; i < 64; ++i) {
+        for (size_t j = 0; j < 64; ++j) {
+            if (i == j) {
+                between_[i][j] = 0ULL;
+            }
+
+            uint64_t bb = 0ULL;
+
+            size_t ver_i = i / 8;
+            size_t hor_i = i % 8;
+
+            size_t ver_j = j / 8;
+            size_t hor_j = j % 8;
+
+            // Rooks
+            if (ver_i == ver_j || hor_i == hor_j) {
+                bool ver_same = false;
+                if (ver_i == ver_j) ver_same = true;
+
+                size_t smaller;
+                size_t bigger;
+                if (ver_same) {
+                    smaller = std::min(hor_i, hor_j);
+                    bigger = std::max(hor_i, hor_j);
+                } else {
+                    smaller = std::min(ver_i, ver_j);
+                    bigger = std::max(ver_i, ver_j);
+                }
+
+                for (size_t ind = min_hor + 1; ind < max_hor; ++ind) {
+                    if (ver_same)
+                        bb |= 1 << get_sq(ver_i, ind);
+                    else
+                        bb |= 1 << get_sq(ind, hor_i);
+                }
+            }
+
+            // Bishops
+
+
+            between_[i][j] = bb;
+        }
+    }
+}
