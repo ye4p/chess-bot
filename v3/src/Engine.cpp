@@ -89,14 +89,11 @@ bool Move::is_capture() const {
 //  Board
 //
 
-constexpr Board::Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), half_move_clock_(0), side_to_move_(false), parent_(parent) {
+constexpr Board::Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), half_move_clock_(0), side_to_move_(Color::White), engine_(parent) {
     bbs_.fill(0ULL);
     occupancies_.fill(0ULL);
     mailbox_.fill(-1);
     castling_rights_ = 0b0000;
-    en_passant_square_ = -1;
-    half_move_clock_ = 0;
-    side_to_move_ = 0;
 
     // init_zobrist();
     // initTT();
@@ -116,24 +113,26 @@ void Board::clear_bit(uint64_t& bb, uint8_t sq) {
 
 
 
+
+
 //
 //  Engine
 //
 
 uint64_t Engine::get_bishop_attacks(uint8_t square, uint64_t board_occupancy)
 {
-    board_occupancy &= bishop_masks[square];
+    board_occupancy &= bishop_masks_[square];
 
-    int index = (board_occupancy * BISHOP_MAGICS[square]) >> (64 - bishop_relevant_bits[square]);
-    return bishop_attacks[square][index];
+    int index = (board_occupancy * BISHOP_MAGICS[square]) >> (64 - bishop_relevant_bits_[square]);
+    return bishop_attacks_[square][index];
 }
 
 uint64_t Engine::get_rook_attacks(uint8_t square, uint64_t board_occupancy)
 {
-    board_occupancy &= rook_masks[square];
+    board_occupancy &= rook_masks_[square];
 
-    int index = (board_occupancy * ROOK_MAGICS[square]) >> (64 - rook_relevant_bits[square]);
-    return rook_attacks[square][index];
+    int index = (board_occupancy * ROOK_MAGICS[square]) >> (64 - rook_relevant_bits_[square]);
+    return rook_attacks_[square][index];
 }
 
 void Engine::generate_between() {
@@ -145,6 +144,7 @@ void Engine::generate_between() {
         for (size_t j = 0; j < 64; ++j) {
             if (i == j) {
                 between_[i][j] = 0ULL;
+                continue;
             }
 
             uint64_t bb = 0ULL;
@@ -157,11 +157,10 @@ void Engine::generate_between() {
 
             // Rooks
             if (ver_i == ver_j || hor_i == hor_j) {
-                bool ver_same = false;
-                if (ver_i == ver_j) ver_same = true;
+                bool ver_same = ver_i == ver_j;
 
-                size_t smaller;
-                size_t bigger;
+                size_t smaller = 0;
+                size_t bigger = 0;
                 if (ver_same) {
                     smaller = std::min(hor_i, hor_j);
                     bigger = std::max(hor_i, hor_j);
@@ -170,18 +169,62 @@ void Engine::generate_between() {
                     bigger = std::max(ver_i, ver_j);
                 }
 
-                for (size_t ind = min_hor + 1; ind < max_hor; ++ind) {
+                for (size_t ind = smaller + 1; ind < bigger; ++ind) {
                     if (ver_same)
-                        bb |= 1 << get_sq(ver_i, ind);
+                        bb |= 1ULL << get_sq(ver_i, ind);
                     else
-                        bb |= 1 << get_sq(ind, hor_i);
+                        bb |= 1ULL << get_sq(ind, hor_i);
                 }
             }
 
             // Bishops
+            int r = i / 8; // ver
+            int f = i % 8; // hor
 
+            // NE
+            uint64_t NE = 0ULL;
+            for (int ii = r + 1, jj = f + 1; ii <= 7 && jj <= 7; ii++, jj++)
+            {
+                if (get_sq(ii,jj) == j) {
+                    bb |= NE;
+                    break;
+                }
+                NE |= 1ULL << get_sq(ii,jj);
+            }
+            // NW
+            uint64_t NW = 0ULL;
+            for (int ii = r + 1, jj = f - 1; ii <= 7 && jj >= 0; ii++, jj--)
+            {
+                if (get_sq(ii,jj) == j) {
+                    bb |= NW;
+                    break;
+                }
+                NW |= 1ULL << get_sq(ii,jj);
+            }
+            // SE
+            uint64_t SE = 0ULL;
+            for (int ii = r - 1, jj = f + 1; ii >= 0 && jj <= 7; ii--, jj++)
+            {
+                if (get_sq(ii,jj) == j) {
+                    bb |= SE;
+                    break;
+                }
+                SE |= 1ULL << get_sq(ii,jj);
+            }
+            // SW
+            uint64_t SW = 0ULL;
+            for (int ii = r - 1, jj = f - 1; ii >= 0 && jj >= 0; ii--, jj--)
+            {
+                if (get_sq(ii,jj) == j) {
+                    bb |= SW;
+                    break;
+                }
+                SW |= 1ULL << get_sq(ii,jj);
+            }
 
             between_[i][j] = bb;
         }
     }
 }
+
+

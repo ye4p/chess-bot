@@ -10,24 +10,16 @@
 #include <algorithm>
 
 
+class Board;
+
+
+enum class Color : bool {
+    White = false,
+    Black = true,
+};
 
 inline constexpr int MAX_DEPTH = 256;
 inline constexpr int MAX_MOVES = 218;
-
-    // 0000 - quiet
-    // 0001 - pawn double push
-    // 0010 - king castle
-    // 0011 - queen castle
-    // 0100 - capture
-    // 0101 - en passant
-    // 1000 - knight promotion
-    // 1001 - bishop promotion
-    // 1010 - rook promotion
-    // 1011 - queen promotion
-    // 1100 - knight promotion + capture
-    // 1101 - bishop promotion + capture
-    // 1110 - rook promotion + capture
-    // 1111 - queen promotion + capture
 
 enum class MoveStatus : uint8_t {
     Quiet                  = 0b0000,
@@ -44,6 +36,12 @@ enum class MoveStatus : uint8_t {
     BishopPromotionCapture = 0b1101,
     RookPromotionCapture   = 0b1110,
     QueenPromotionCapture  = 0b1111,
+};
+
+// 1st - white king, 2nd - white queen, 3rd - black king, 4th - black queen
+enum class CastlingRights : uint8_t {
+    None = 0b0000,
+    All = 0b1111,
 };
 
 
@@ -102,51 +100,26 @@ constexpr uint8_t pop_lsb(uint64_t& bb) {
     return res;
 }
 
+inline void display_bb(uint64_t bb) {
+    uint8_t val = bb & 0b1;
+    std::string s;
+    for (size_t i = 0; i < 64; ++i) {
+        s += val ? '1' : '0';
+        if (i % 8 == 7) {
+            std::cout << s << '\n';
+            s.clear();
+        }
+        bb = bb >> 1;
+        val = bb & 0b1;
+    }
+    std::cout << '\n';
+}
+
 
 //
-//  Board
+//  Engine
 //
 
-enum class Color : bool {
-    White = false,
-    Black = true,
-};
-
-class Board {
-public:
-    constexpr Board(Engine& parent);
-    void set_bit(uint64_t& bb, uint8_t sq);
-    void clear_bit(uint64_t& bb, uint8_t sq);
-
-    template<Color side_to_move>
-    uint32_t generate_moves(uint32_t offset);
-
-private:
-    // a1 = 0, h8 - 63;
-    std::array<uint64_t, 12> bbs_;
-    // 0-5 - white pieces. 0 - pawns, 1 - knights, 2 - bishops, 3 - rooks, 4 - queen, 5 - king
-    // 6-11 - black pieces. 6 - pawns, 7 - knights, 8 - bishops, 9 - rooks, 10 - queen, 11 - king
-    std::array<uint64_t, 3> occupancies_;
-    // 0 - all white pieces, 1 - all black pieces, 2 - all pieces
-
-    std::array<int8_t, 64> mailbox_;
-
-    uint8_t castling_rights_; // 1st - white king, 2nd - white queen, 3rd - black king, 4th - black queen
-
-    int8_t en_passant_square_;
-
-    uint8_t ply_counter_;
-
-    uint8_t half_move_clock_;
-
-    Color side_to_move_;
-
-    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_;
-
-    Engine& engine_; // Needed to read pregenerated moves and to interact with transposition tables
-};
-
-#include "../src/Board.tpp"
 
 class Engine {
 public:
@@ -552,4 +525,63 @@ private:
 
     friend class Board;
 };
+
+
+
+//
+//  Board
+//
+
+enum class Squares : uint8_t {
+    a1, b1, c1, d1, e1, f1 ,g1, h1,
+    a2, b2, c2, d2, e2, f2 ,g2, h2,
+    a3, b3, c3, d3, e3, f3 ,g3, h3,
+    a4, b4, c4, d4, e4, f4 ,g4, h4,
+    a5, b5, c5, d5, e5, f5 ,g5, h5,
+    a6, b6, c6, d6, e6, f6 ,g6, h6,
+    a7, b7, c7, d7, e7, f7 ,g7, h7,
+    a8, b8, c8, d8, e8, f8 ,g8, h8
+};
+
+class Board {
+public:
+    constexpr Board(Engine& parent);
+    void set_bit(uint64_t& bb, uint8_t sq);
+    void clear_bit(uint64_t& bb, uint8_t sq);
+
+    template<Color side_to_move>
+    uint32_t generate_moves(uint32_t offset);
+
+    template<Color side_to_move>
+    bool is_square_attacked(uint64_t occupancies_all, uint8_t sq);
+private:
+    // a1 = 0, h8 - 63;
+    std::array<uint64_t, 12> bbs_;
+    // 0-5 - white pieces. 0 - pawns, 1 - knights, 2 - bishops, 3 - rooks, 4 - queen, 5 - king
+    // 6-11 - black pieces. 6 - pawns, 7 - knights, 8 - bishops, 9 - rooks, 10 - queen, 11 - king
+    std::array<uint64_t, 3> occupancies_;
+    // 0 - all white pieces, 1 - all black pieces, 2 - all pieces
+
+    std::array<int8_t, 64> mailbox_;
+
+    uint8_t castling_rights_; // 1st - white king, 2nd - white queen, 3rd - black king, 4th - black queen
+
+    int8_t en_passant_square_;
+
+    uint8_t ply_counter_;
+
+    uint8_t half_move_clock_;
+
+    Color side_to_move_;
+
+    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_;
+
+    std::array<uint64_t, 64> pin_ray_{};
+
+    Engine& engine_; // Needed to read pregenerated moves and to interact with transposition tables
+};
+
+#include "../src/Engine.tpp"
+
+
 
