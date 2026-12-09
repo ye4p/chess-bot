@@ -1,7 +1,7 @@
 #include "../include/Engine.h"
 
 template<Color side_to_move>
-uint32_t Board::generate_moves(uint32_t offset) {
+uint32_t Board::generate_moves(uint32_t count) {
 
     const auto [king_ind, your_color, enemy_color, beg_id, end_id] = [] -> std::tuple<uint8_t, uint8_t, uint8_t, uint8_t, uint8_t> {
         if constexpr (side_to_move == Color::White)
@@ -9,6 +9,7 @@ uint32_t Board::generate_moves(uint32_t offset) {
         else
             return {11, 6, 0, 6, 12};
     }();
+
 
     uint64_t occupancies_your_side = 0ULL;
     uint64_t occupancies_enemy = 0ULL;
@@ -24,29 +25,58 @@ uint32_t Board::generate_moves(uint32_t offset) {
     }
     uint64_t occupancies_no_our_king = occupancies_all & ~bbs_[king_ind];
 
-    size_t count = offset;
-
     uint8_t king_sq = get_lsb(bbs_[king_ind]);
 
     uint64_t checkers = 0ULL;
     checkers |= engine_.knight_masks_[king_sq] & bbs_[1 + enemy_color];
     checkers |= engine_.king_masks_[king_sq] & bbs_[5 + enemy_color];
-    checkers |= engine_.pawn_masks_[!static_cast<uint8_t>(side_to_move)][king_ind] & bbs_[enemy_color];
-    checkers |= engine_.get_rook_attacks(king_sq, occupancies_all) & (bbs_[3 + enemy_color] & bbs_[4 + enemy_color]);
-    checkers |= engine_.get_bishop_attacks(king_sq, occupancies_all) & (bbs_[2 + enemy_color] & bbs_[4 + enemy_color]);
+    checkers |= engine_.pawn_masks_[!static_cast<uint8_t>(side_to_move)][king_sq] & bbs_[enemy_color];
+    checkers |= engine_.get_rook_attacks(king_sq, occupancies_all) & (bbs_[3 + enemy_color] | bbs_[4 + enemy_color]);
+    checkers |= engine_.get_bishop_attacks(king_sq, occupancies_all) & (bbs_[2 + enemy_color] | bbs_[4 + enemy_color]);
 
 
 
+    // Finding which squares are safe for our king to go to
+    uint64_t king_danger = 0ULL;
+
+    uint64_t enemy_pawns = bbs_[enemy_color];
+    while (enemy_pawns) {
+        uint8_t from = pop_lsb(enemy_pawns);
+        king_danger |= engine_.pawn_masks_[(side_to_move == Color::White ? 1 : 0)][from];
+    }
+
+    uint64_t enemy_knights = bbs_[1 + enemy_color];
+    while (enemy_knights) {
+        king_danger |= engine_.knight_masks_[pop_lsb(enemy_knights)];
+    }
+
+    uint64_t enemy_bishops = bbs_[2 + enemy_color];
+    while (enemy_bishops) {
+        king_danger |= engine_.get_bishop_attacks(pop_lsb(enemy_bishops), occupancies_no_our_king);
+    }
+
+    uint64_t enemy_rooks = bbs_[3 + enemy_color];
+    while (enemy_rooks) {
+        king_danger |= engine_.get_rook_attacks(pop_lsb(enemy_bishops), occupancies_no_our_king);
+    }
+
+    uint64_t enemy_queens = bbs_[4 + enemy_color];
+    while (enemy_queens) {
+        king_danger |= engine_.get_rook_attacks(get_lsb(enemy_queens), occupancies_no_our_king) | engine_.get_bishop_attacks(pop_lsb(enemy_queens), occupancies_no_our_king);
+    }
+
+    uint64_t enemy_king = bbs_[5 + enemy_color];
+    king_danger |= engine_.king_masks_[get_lsb(enemy_king)];
 
     // generate king moves
     uint8_t from = get_lsb(bbs_[king_ind]);
-    uint64_t moves = engine_.king_masks_[from] & ~occupancies_your_side & ~checkers;
+    uint64_t moves = engine_.king_masks_[from] & ~occupancies_your_side & ~king_danger;
     while (moves) {
         uint8_t to = pop_lsb(moves);
         if ((1ULL << to) & occupancies_enemy) {
-            move_list_[count] = Move(from, to, static_cast<uint8_t>(MoveStatus::Capture));
+            move_list_[count] = Move(from, to, MoveStatus::Capture);
         } else {
-            move_list_[count] = Move(from, to, static_cast<uint8_t>(MoveStatus::Quiet));
+            move_list_[count] = Move(from, to, MoveStatus::Quiet);
         }
         ++count;
     }
@@ -63,28 +93,35 @@ uint32_t Board::generate_moves(uint32_t offset) {
     }
 
     if (checkers_popcount == 0) { // generate castlings only if not under check
+
         // Queen side castling
         constexpr uint8_t rook_square_queen_side = side_to_move == Color::White ? static_cast<uint8_t>(Squares::a1) : static_cast<uint8_t>(Squares::a8);
         constexpr uint8_t queen_castling_rights = 0b0101;
+        constexpr uint64_t empty_squares_queen_castling = side_to_move == Color::White ? 0xE : 0xE00000000000000;
+
         if (
                 !is_square_attacked<side_to_move>(occupancies_all, from - 1) && !is_square_attacked<side_to_move>(occupancies_all, from - 2) &&
                 (castling_rights_ & queen_castling_rights) &&
                 (bbs_[3 + your_color] & (1ULL << rook_square_queen_side)) && // check if rook is there
-                                                                             // check if squares between them are empty.
+                ((occupancies_all & empty_squares_queen_castling) == 0)      // check if squares between them are empty.
 
             ) {
-            move_list_[count] = Move(from, from - 2, static_cast<uint8_t>(MoveStatus::QueenCastle));
+            move_list_[count] = Move(from, from - 2, MoveStatus::QueenCastle);
             ++count;
         }
+
         // King side castling
         constexpr uint8_t king_castling_rights = 0b1010;
         constexpr uint8_t rook_square_king_side = side_to_move == Color::White ? static_cast<uint8_t>(Squares::h1) : static_cast<uint8_t>(Squares::h8);
+        constexpr uint64_t empty_squares_king_castling = side_to_move == Color::White ? 0x60 : 0x6000000000000000;
+
         if (
                 !is_square_attacked<side_to_move>(occupancies_all, from + 1) && !is_square_attacked<side_to_move>(occupancies_all, from + 2) &&
                 (castling_rights_ & king_castling_rights) &&
-                (bbs_[3 + your_color] & (1ULL << rook_square_king_side))
+                (bbs_[3 + your_color] & (1ULL << rook_square_king_side)) &&
+                ((occupancies_all & empty_squares_king_castling) == 0)      // check if squares between them are empty.
             ) {
-            move_list_[count] = Move(from, from + 2, static_cast<uint8_t>(MoveStatus::KingCastle));
+            move_list_[count] = Move(from, from + 2, MoveStatus::KingCastle);
             ++count;
         }
     }
@@ -107,6 +144,79 @@ uint32_t Board::generate_moves(uint32_t offset) {
         // this allows to know immediately which moves are legal when the piece is pinned
     }
 
+    // Pawns
+    uint64_t pawns = bbs_[your_color];
+
+    constexpr uint64_t top_row = side_to_move == Color::White ? 0xFF00000000000000 : 0x00000000000000FF;
+
+    while (pawns) {
+        from = pop_lsb(pawns);
+
+        uint64_t moves = engine_.pawn_masks_[static_cast<uint8_t>(side_to_move)][from] & (occupancies_enemy | ((en_passant_square_ != -1) ? 1ULL << en_passant_square_ : 0ULL));
+        if (pinned & (1ULL << from))
+            moves &= pin_ray_[from];
+
+        while (moves) {
+            uint8_t to = pop_lsb(moves);
+
+            if (to == en_passant_square_) {
+                move_list_[count] = Move(from, to, MoveStatus::EnPassant);
+            } else if (top_row  & (1ULL << to) & occupancies_enemy) {
+                move_list_[count] = Move(from, to, MoveStatus::KnightPromotionCapture);
+                ++count;
+                move_list_[count] = Move(from, to, MoveStatus::BishopPromotionCapture);
+                ++count;
+                move_list_[count] = Move(from, to, MoveStatus::RookPromotionCapture);
+                ++count;
+                move_list_[count] = Move(from, to, MoveStatus::QueenPromotionCapture);
+            } else {
+                move_list_[count] = Move(from, to, MoveStatus::Capture);
+            }
+            ++count;
+
+            moves = engine_.pawn_push_[static_cast<uint8_t>(side_to_move)][from] & ~occupancies_all;
+            if (pinned & (1ULL << from))
+                moves &= pin_ray_[from];
+
+            while (moves) {
+                uint8_t to = pop_lsb(moves);
+                if (top_row & (1ULL << to)) {
+                    move_list_[count] = Move(from, to, MoveStatus::KnightPromotion);
+                    ++count;
+                    move_list_[count] = Move(from, to, MoveStatus::BishopPromotion);
+                    ++count;
+                    move_list_[count] = Move(from, to, MoveStatus::RookPromotion);
+                    ++count;
+                    move_list_[count] = Move(from, to, MoveStatus::QueenPromotion);
+                } else {
+                    move_list_[count] = Move(from, to, MoveStatus::Quiet);
+                }
+                ++count;
+            }
+
+            constexpr uint64_t starting_pawn_row = side_to_move == Color::White ? 0xFF00 : 0x00FF000000000000;
+            if ((1ULL << from) & starting_pawn_row) {
+                moves = engine_.pawn_double_push_[static_cast<uint8_t>(side_to_move)][from] & ~occupancies_all;
+                if (pinned & (1ULL << from))
+                   moves &= pin_ray_[from];
+
+                while (moves) {
+                    uint8_t to = pop_lsb(moves);
+
+                    if (
+                        ((
+                        engine_.pawn_push_[static_cast<uint8_t>(side_to_move)][from] |
+                        engine_.pawn_push_[static_cast<uint8_t>(side_to_move)][from]
+                        ) & occupancies_all) == 0
+                    ) {
+                        move_list_[count] = Move(from, to, MoveStatus::DoublePush);
+                        ++count;
+                    }
+                }
+            }
+        }
+    }
+
     // Knights (if pinned they can't do anything)
     uint64_t knights = bbs_[1 + your_color];
     knights &= ~pinned;
@@ -124,6 +234,68 @@ uint32_t Board::generate_moves(uint32_t offset) {
         }
     }
 
+    // Bishops
+    uint64_t bishops = bbs_[2 + your_color];
+    while (bishops) {
+        uint8_t from = pop_lsb(bishops);
+
+        uint64_t moves = engine_.get_bishop_attacks(from, occupancies_all) & !occupancies_your_side;
+        if (pinned & (1ULL << from))
+            moves &= pin_ray_[from];
+
+        while (moves) {
+            uint8_t to = pop_lsb(moves);
+            if ((1ULL << to) & occupancies_enemy) {
+                move_list_[count] = Move(from, to, MoveStatus::Capture);
+            } else {
+                move_list_[count] = Move(from, to, MoveStatus::Quiet);
+            }
+            ++count;
+        }
+
+    }
+
+    // Rooks
+    uint64_t rooks = bbs_[3 + your_color];
+    while (rooks) {
+        uint8_t from = pop_lsb(rooks);
+
+        uint64_t moves = engine_.get_rook_attacks(from, occupancies_all) & !occupancies_your_side;
+
+        if (pinned & (1ULL << from))
+            moves &= pin_ray_[from];
+
+        while (moves) {
+            uint8_t to = pop_lsb(moves);
+            if ((1ULL << to) & occupancies_enemy) {
+                move_list_[count] = Move(from, to, MoveStatus::Capture);
+            } else {
+                move_list_[count] = Move(from, to, MoveStatus::Quiet);
+            }
+            ++count;
+        }
+    }
+
+    // Queens
+    uint64_t queens = bbs_[4 + your_color];
+    while (queens) {
+        uint8_t from = pop_lsb(queens);
+
+        uint64_t moves = (engine_.get_bishop_attacks(from, occupancies_all) | engine_.get_rook_attacks(from, occupancies_all)) & !occupancies_your_side;
+
+        if (pinned & (1ULL << from))
+            moves &= pin_ray_[from];
+
+        while (moves) {
+            uint8_t to = pop_lsb(moves);
+            if ((1ULL << to) & occupancies_enemy) {
+                move_list_[count] = Move(from, to, MoveStatus::Capture);
+            } else {
+                move_list_[count] = Move(from, to, MoveStatus::Quiet);
+            }
+            ++count;
+        }
+    }
 
 
 
@@ -146,4 +318,164 @@ bool Board::is_square_attacked(uint64_t occupancies_all, uint8_t square) {
     bool res4 = engine_.get_rook_attacks(square, occupancies_all) & (bbs_[3 + color_offset] | bbs_[4 + color_offset]);   // rooks + queens
     bool res5 = engine_.get_bishop_attacks(square, occupancies_all) & (bbs_[2 + color_offset] | bbs_[4 + color_offset]); // bishops + queens
     return res1 || res2 || res3 || res4 || res5;
+}
+
+template<Color side_to_move>
+void Board::make_move(Move& m) {
+    uint8_t p = mailbox_[m.from()];
+    mailbox_[m.from()] = -1;
+    clear_bit(bbs_[p], m.from());
+
+    uint8_t old_castling_rights = castling_rights_;
+
+    int8_t pc = -1;
+
+    if (m.is_en_passant()) {
+        pc = side_to_move == Color::White ? 6 : 0;
+        clear_bit(bbs_[side_to_move == Color::White ? 6 : 0], m.to() + (side_to_move == Color::White ? -8 : +8));
+        mailbox_[m.to() + (side_to_move == Color::White ? -8 : +8)] = -1;
+    } else if (m.is_capture()) {
+        pc = mailbox_[m.to()];
+
+        clear_bit(bbs_[pc], m.to());
+        mailbox_[m.to()] = -1;
+        if (pc == 3 && m.to() == 0)
+        {
+            castling_rights_ &= 0b1011;
+        }
+        else if (pc == 3 && m.to() == 7)
+        {
+            castling_rights_ &= 0b0111;
+        }
+        else if (pc == 9 && m.to() == 56)
+        {
+            castling_rights_ &= 0b1110;
+        }
+        else if (pc == 9 && m.to() == 63)
+        {
+            castling_rights_ &= 0b1101;
+        }
+    }
+
+    if (m.is_promotion()) {
+        uint8_t promoted_status = m.status() & 0b11;
+        if (promoted_status == 3)
+        {
+            promoted_status = 4;
+        }
+        else if (promoted_status == 2)
+        {
+            promoted_status = 3;
+        }
+        else if (promoted_status == 1)
+        {
+            promoted_status = 2;
+        }
+        else
+        {
+            promoted_status = 1;
+        }
+
+        set_bit(bbs_[promoted_status + (side_to_move == Color::Black ? +6 : +0)], m.to());
+        mailbox_[m.to()] = promoted_status + (side_to_move == Color::Black ? +6 : +0);
+    } else {
+        set_bit(bbs_[p], m.to());
+        mailbox_[m.to()] = p;
+    }
+
+    if (m.status() == static_cast<uint8_t>(MoveStatus::QueenCastle) || m.status() == static_cast<uint8_t>(MoveStatus::KingCastle)) {
+        uint8_t king_new = get_lsb(bbs_[5 + (side_to_move == Color::Black ? 6 : 0)]);
+
+        if (m.status() == 0b0010)
+        {                                                         // King castle
+            clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new + 1); //   Remove rook from old position
+            mailbox_[king_new + 1] = -1;
+
+            set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new - 1); //  Add rook to the new position
+            mailbox_[king_new - 1] = 3 + (side_to_move == Color::Black ? 6 : 0);
+        }
+        else
+        {                                                         // Queen castling
+            clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new - 2); //  Remove rook from old pos
+            mailbox_[king_new - 2] = -1;
+
+            set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new + 1); // Add it to new
+            mailbox_[king_new + 1] = 3 + (side_to_move == Color::Black ? 6 : 0);
+        }
+    }
+
+    m.save_undo(old_castling_rights, pc, en_passant_square_, half_move_clock_);
+
+    en_passant_square_ = -1;
+    if (m.status() == static_cast<uint8_t>(MoveStatus::DoublePush)) {
+        en_passant_square_ = m.to() + (side_to_move == Color::Black ? +8 : -8);
+    }
+
+    if (p == (side_to_move == Color::White ? 5 : 1)) {
+        castling_rights_ &= (side_to_move == Color::Black ? 0b1100 : 0b0011);
+    }
+
+    if (castling_rights_ & (side_to_move == Color::White ? 0b1100 : 0b0011) && (p == (side_to_move == Color::White ? 3 : 9))) {
+        if (m.from() == (side_to_move == Color::White ? 0 : 56)) {
+            castling_rights_ &= (side_to_move == Color::White ? 0b1011 : 0b1110);
+        } else if (m.from() == (side_to_move == Color::White ? 7 : 63)) {
+            castling_rights_ &= (side_to_move == Color::White ? 0b0111 : 0b1101);
+        }
+    }
+
+    if (p == (side_to_move == Color::White ? 0 : 6) || m.is_capture())
+        half_move_clock_ = 0;
+    else
+        ++half_move_clock_;
+
+    side_to_move_ = side_to_move == Color::White ? Color::Black : Color::White;
+}
+
+template<Color side_to_move>
+void Board::undo_move(Move& m) {
+    en_passant_square_ = m.get_en_passant_square();
+    castling_rights_ = m.get_castling_rights();
+    half_move_clock_ = m.get_half_move_clock();
+    side_to_move_ = side_to_move == Color::White ? Color::Black : Color::White;
+
+    int8_t p = mailbox_[m.to()];
+    mailbox_[m.to()] = -1;
+
+    clear_bit(bbs_[p], m.to());
+
+    if (m.status() == static_cast<uint8_t>(MoveStatus::EnPassant)) {
+        set_bit(bbs_[m.get_captured_piece()], m.to() + (side_to_move == Color::Black ? +8 : -8));
+        mailbox_[m.to() + (side_to_move == Color::Black ? +8 : -8)] = m.get_captured_piece();
+    } else if (m.get_captured_piece() != -1) {
+        set_bit(bbs_[m.get_captured_piece()], m.to());
+        mailbox_[m.to()] = m.get_captured_piece();
+    }
+
+    if (m.is_castling()) {
+        if (m.status() == static_cast<uint8_t>(MoveStatus::KingCastle)) {
+            clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() - 1); //   Remove rook from old position
+            mailbox_[m.to() - 1] = -1;
+
+            set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() + 1); //  Add rook to the new position
+            mailbox_[m.to() + 1] = 3 + (side_to_move == Color::Black ? 6 : 0);
+        } else {
+            clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() + 1); //  Remove rook from old pos
+            mailbox_[m.to() + 1] = -1;
+
+            set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() - 2); // Add it to new
+            mailbox_[m.to() - 2] = 3 + (side_to_move == Color::Black ? 6 : 0);
+        }
+    }
+
+    // Handle promotion
+    if (!m.is_promotion()) // PUTS ORIGINAL PIECE ON THE OLD POSITION
+    {
+        set_bit(bbs_[p], m.from());
+        mailbox_[m.from()] = p;
+    }
+    else // if IS promotion, but the pawn back.
+    {
+        set_bit(bbs_[side_to_move == Color::Black ? 6 : 0], m.from());
+        mailbox_[m.from()] = (side_to_move == Color::Black ? 6 : 0);
+    }
 }

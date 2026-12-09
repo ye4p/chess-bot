@@ -3,7 +3,7 @@
 
 int main() {
     Engine e;
-    (void)e;
+    e.set_FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     std::cout << "Hello world\n";
     return 0;
 }

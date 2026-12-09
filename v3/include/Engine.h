@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <bit>
 #include <algorithm>
+#include <sstream>
+#include <memory>
 
 
 class Board;
@@ -23,7 +25,7 @@ inline constexpr int MAX_MOVES = 218;
 
 enum class MoveStatus : uint8_t {
     Quiet                  = 0b0000,
-    PawnDoublePush         = 0b0001,
+    DoublePush             = 0b0001,
     KingCastle             = 0b0010,
     QueenCastle            = 0b0011,
     Capture                = 0b0100,
@@ -62,8 +64,10 @@ public:
     // 8 - half move clock
 
     constexpr Move();
-    constexpr Move(uint8_t from, uint8_t to, uint8_t status);
-    constexpr Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t ply_counter, uint8_t half_move_clock);
+    constexpr Move(uint8_t from, uint8_t to, MoveStatus status);
+    constexpr Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
+
+    void save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
 
     uint64_t get_data() const;
     uint8_t from() const;
@@ -123,7 +127,7 @@ inline void display_bb(uint64_t bb) {
 
 class Engine {
 public:
-    Engine() {
+    Engine() : main_board_(make_unique<Board>()) {
         generate_king_moves();
         generate_pawn_moves();
         generate_knight_moves();
@@ -433,6 +437,8 @@ public:
 
     void generate_between();
 
+    void set_FEN(std::string fen);
+
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
         10415965774840320ULL, 289360158742577153ULL,
@@ -523,6 +529,8 @@ private:
 
     uint64_t between_[64][64]{};
 
+    std::unique_ptr<Board> main_board_;
+
     friend class Board;
 };
 
@@ -548,12 +556,32 @@ public:
     constexpr Board(Engine& parent);
     void set_bit(uint64_t& bb, uint8_t sq);
     void clear_bit(uint64_t& bb, uint8_t sq);
+    uint8_t get_castling_rights() const;
+    int8_t get_en_passant_square() const;
+    uint8_t get_ply_counter() const;
+    uint8_t get_half_move_clock() const;
 
     template<Color side_to_move>
-    uint32_t generate_moves(uint32_t offset);
+    uint32_t generate_moves(uint32_t count);    // The offset
 
     template<Color side_to_move>
     bool is_square_attacked(uint64_t occupancies_all, uint8_t sq);
+
+    template<Color side_to_move>
+    void make_move(Move& m);
+
+    template<Color side_to_move>
+    void undo_move(Move& m);
+
+
+    // FEN processing
+    std::vector<std::string> split_string(std::string str, char delimiter);
+    void set_FEN(std::string s);
+    int code_to_index(std::string code);
+
+    uint64_t perft_divide(uint16_t depth);
+    uint64_t perft(uint16_t depth);
+
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;

@@ -10,16 +10,17 @@ constexpr int MATE_SCORE = 100'000;
 //  Move
 //
 
-constexpr Move::Move() : data_(0) {}
+constexpr Move::Move() : data_(0ULL) {}
 
-constexpr Move::Move(uint8_t from, uint8_t to, uint8_t status) 
+// The captured piece is left empty on purpose so it can be updated later when making a move
+constexpr Move::Move(uint8_t from, uint8_t to, MoveStatus status)
     : data_(
-            (from) |
-            (to << 6) |
-            (status << 12)
+        (from) |
+        (to << 6) |
+        (static_cast<uint8_t>(status) << 12)
         ) {}
 
-constexpr Move::Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t ply_counter, uint8_t half_move_clock) 
+constexpr Move::Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square,  uint8_t half_move_clock) 
     : data_(
         (from) |
         (to << 6) |
@@ -27,9 +28,16 @@ constexpr Move::Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_
         (castling_rights << 16) |
         ((captured_piece & 0xF) << 20) |
         ((en_passant_square & 0xFF) << 28) |
-        (static_cast<uint64_t>(ply_counter) << 36) |
-        (static_cast<uint64_t>(half_move_clock) << 44)
+        (static_cast<uint64_t>(half_move_clock) << 36)
         ) {}
+
+
+void Move::save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock) {
+    data_ |= (castling_rights << 16) |
+        ((captured_piece & 0xF) << 20) |
+        ((en_passant_square & 0xFF) << 28) |
+        (static_cast<uint64_t>(half_move_clock) << 36);
+}
 
 uint64_t Move::get_data() const {
     return data_;
@@ -60,12 +68,8 @@ int8_t Move::get_en_passant_square() const {
     return static_cast<int8_t>((data_ >> 32) & 0xF);
 }
 
-uint8_t Move::get_ply_counter() const {
-    return static_cast<uint8_t>((data_ >> 40) & 0xFF);
-}
-
 uint8_t Move::get_half_move_clock() const {
-    return static_cast<uint8_t>((data_ >> 48) & 0xFF);
+    return static_cast<uint8_t>((data_ >> 40) & 0xFF);
 }
 
 
@@ -108,10 +112,166 @@ void Board::clear_bit(uint64_t& bb, uint8_t sq) {
     bb &= ~(1ULL << sq);
 }
 
+//
+// FEN PROCESSING
+//
+
+std::vector<std::string> Board::split_string(std::string str, char delimiter)
+{
+    std::vector<std::string> tokens;
+    std::string token;
+    std::stringstream ss(str);
+    while (std::getline(ss, token, delimiter))
+    {
+        tokens.push_back(token);
+    }
+    return tokens;
+}
+
+void Board::set_FEN(std::string s)
+{
+    std::vector<std::string> vec = split_string(s, ' ');
+    std::vector<std::string> rows = split_string(vec[0], '/');
+
+    // Clear prev position:
+    bbs_.fill(0ULL);
+    castling_rights_ = 0b0000;
+    en_passant_square_ = -1;
+    half_move_clock_ = 0;
+    side_to_move_ = Color::White;
+    // whiteToMove = true;
+
+    int rank = 7;
+    int file = 0;
+    std::unordered_map<char, int> pieceMap =
+    {
+        {'p', 0},
+        {'n', 1},
+        {'b', 2},
+        {'r', 3},
+        {'q', 4},
+        {'k', 5}
+    };
+
+    for (std::string row : rows)
+    {
+        for (char let : row)
+        {
+            if (std::isalpha(let))
+            {
+                int color = (std::isupper(let) ? 0 : 6);
+                char letConverted = std::tolower(let);
+                int piece = pieceMap.at(letConverted);
+                set_bit(bbs_[piece + color], rank * 8 + file);
+                mailbox_[rank * 8 + file] = piece + color;
+                file++;
+            }
+            if (std::isdigit(let))
+            {
+                int letConverted = let - '0';
+                for (int i = 0; i < letConverted; i++)
+                {
+                    mailbox_[rank * 8 + file + i] = -1;
+                }
+                file += letConverted;
+            }
+        }
+        rank--;
+        file = 0;
+    }
+    if (vec[1] == "w")
+    {
+        side_to_move_ = Color::White;
+    }
+    else
+    {
+        side_to_move_ = Color::Black;
+    }
+
+    for (char let : vec[2])
+    {
+        switch (let)
+        {
+        case 'K':
+        {
+            castling_rights_ |= (1 << 3);
+            break;
+        }
+        case 'Q':
+        {
+            castling_rights_ |= (1 << 2);
+            break;
+        }
+        case 'k':
+        {
+            castling_rights_ |= (1 << 1);
+            break;
+        }
+        case 'q':
+        {
+            castling_rights_ |= (1);
+            break;
+        }
+        }
+    }
+    int squareEnPassant = code_to_index(vec[3]);
+    if (vec[3] == "-")
+    {
+        en_passant_square_ = -1;
+    }
+    else
+    {
+        en_passant_square_ = static_cast<int8_t>(squareEnPassant);
+    }
+    if (vec.size() > 4)
+    {
+        if (vec[4] == "-" || vec[5] == "-")
+        {
+            half_move_clock_ = 0;
+        }
+        else
+        {
+            half_move_clock_ = std::stoi(vec[4]);
+        }
+    }
+}
+
+int Board::code_to_index(std::string code)
+{
+    char file = code[0] - 'a';
+    char rank = code[1] - '1';
+    return rank * 8 + file;
+}
+
+uint8_t Board::get_castling_rights() const {
+    return castling_rights_;
+}
+
+int8_t Board::get_en_passant_square() const {
+    return en_passant_square_;
+}
+
+uint8_t Board::get_ply_counter() const {
+    return ply_counter_;
+}
+
+uint8_t Board::get_half_move_clock() const {
+    return half_move_clock_;
+}
+
+uint64_t Board::perft_divide(uint16_t depth) {
+
+}
+
+uint64_t Board::perft(uint16_t depth) {
+    if (!depth) return 0;
+
+    uint64_t nodes = 0;
+
+    uint32_t offset = ply_counter_ * MAX_MOVES;
 
 
-
-
+}
 
 
 
@@ -225,6 +385,14 @@ void Engine::generate_between() {
             between_[i][j] = bb;
         }
     }
+}
+
+void Engine::set_FEN(std::string fen) {
+    main_board_->set_FEN(fen);
+}
+
+void Engine::launch_perft(uint16_t depth) {
+    main_board->perft_divide(depth);
 }
 
 
