@@ -10,17 +10,17 @@ constexpr int MATE_SCORE = 100'000;
 //  Move
 //
 
-constexpr Move::Move() : data_(0ULL) {}
+Move::Move() : data_(0ULL) {}
 
 // The captured piece is left empty on purpose so it can be updated later when making a move
-constexpr Move::Move(uint8_t from, uint8_t to, MoveStatus status)
+Move::Move(uint8_t from, uint8_t to, MoveStatus status)
     : data_(
         (from) |
         (to << 6) |
         (static_cast<uint8_t>(status) << 12)
         ) {}
 
-constexpr Move::Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square,  uint8_t half_move_clock) 
+Move::Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square,  uint8_t half_move_clock) 
     : data_(
         (from) |
         (to << 6) |
@@ -53,6 +53,10 @@ uint8_t Move::to() const {
 
 uint8_t Move::status() const {
     return static_cast<uint8_t>((data_ >> 12) & 0b1111);
+}
+
+bool Move::empty() const {
+    return !data_;
 }
 
 
@@ -93,23 +97,16 @@ bool Move::is_capture() const {
 //  Board
 //
 
-constexpr Board::Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), half_move_clock_(0), side_to_move_(Color::White), engine_(parent) {
-    bbs_.fill(0ULL);
-    occupancies_.fill(0ULL);
-    mailbox_.fill(-1);
-    castling_rights_ = 0b0000;
-
-    // init_zobrist();
-    // initTT();
-    // historyCount = 0;
-}
-
 void Board::set_bit(uint64_t& bb, uint8_t sq) {
     bb |= 1ULL << sq;
 }
 
 void Board::clear_bit(uint64_t& bb, uint8_t sq) {
     bb &= ~(1ULL << sq);
+}
+
+Color Board::get_side_to_move() const {
+    return side_to_move_;
 }
 
 //
@@ -243,6 +240,54 @@ int Board::code_to_index(std::string code)
     return rank * 8 + file;
 }
 
+std::string Board::move_to_code(Move m)
+{
+    int r1 = m.from() / 8;
+    int f1 = m.from() % 8;
+    int r2 = m.to() / 8;
+    int f2 = m.to() % 8;
+    std::string s = "";
+    std::unordered_map<int, char> fileMap = {
+        {0, 'a'},
+        {1, 'b'},
+        {2, 'c'},
+        {3, 'd'},
+        {4, 'e'},
+        {5, 'f'},
+        {6, 'g'},
+        {7, 'h'}
+    };
+    // s += char('a' + f1) + char('1' + r1);
+    // s += char('a' + f2) + char('1' + r2);
+    auto l1 = fileMap.find(f1);
+    auto l2 = fileMap.find(f2);
+    s += char(l1->second);
+    s += char('1' + r1);
+    s += char(l2->second);
+    s += char('1' + r2);
+    if (m.is_promotion())
+    {
+        int stat = m.status();
+        if (stat == 0b1100 || stat == 0b1000)
+        {
+            s += 'n';
+        }
+        else if (stat == 0b1001 || stat == 0b1101)
+        {
+            s += 'b';
+        }
+        else if (stat == 0b1010 || stat == 0b1110)
+        {
+            s += 'r';
+        }
+        else
+        {
+            s += 'q';
+        }
+    }
+    return s;
+}
+
 uint8_t Board::get_castling_rights() const {
     return castling_rights_;
 }
@@ -259,19 +304,6 @@ uint8_t Board::get_half_move_clock() const {
     return half_move_clock_;
 }
 
-uint64_t Board::perft_divide(uint16_t depth) {
-
-}
-
-uint64_t Board::perft(uint16_t depth) {
-    if (!depth) return 0;
-
-    uint64_t nodes = 0;
-
-    uint32_t offset = ply_counter_ * MAX_MOVES;
-
-
-}
 
 
 
@@ -392,7 +424,7 @@ void Engine::set_FEN(std::string fen) {
 }
 
 void Engine::launch_perft(uint16_t depth) {
-    main_board->perft_divide(depth);
+    main_board_->get_side_to_move() == Color::White ? main_board_->perft_divide<Color::White>(depth) : main_board_->perft_divide<Color::Black>(depth);
 }
 
 

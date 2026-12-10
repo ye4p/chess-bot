@@ -63,9 +63,9 @@ public:
     // 8 - ply counter
     // 8 - half move clock
 
-    constexpr Move();
-    constexpr Move(uint8_t from, uint8_t to, MoveStatus status);
-    constexpr Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
+    Move();
+    Move(uint8_t from, uint8_t to, MoveStatus status);
+    Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
 
     void save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
 
@@ -73,6 +73,7 @@ public:
     uint8_t from() const;
     uint8_t to() const;
     uint8_t status() const;
+    bool empty() const;
 
     uint8_t get_castling_rights() const;
     int8_t get_captured_piece() const;
@@ -127,7 +128,7 @@ inline void display_bb(uint64_t bb) {
 
 class Engine {
 public:
-    Engine() : main_board_(make_unique<Board>()) {
+    Engine() : main_board_(std::make_unique<Board>(*this)) {
         generate_king_moves();
         generate_pawn_moves();
         generate_knight_moves();
@@ -439,6 +440,8 @@ public:
 
     void set_FEN(std::string fen);
 
+    void launch_perft(uint16_t depth);
+
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
         10415965774840320ULL, 289360158742577153ULL,
@@ -553,7 +556,15 @@ enum class Squares : uint8_t {
 
 class Board {
 public:
-    constexpr Board(Engine& parent);
+    constexpr Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White),  engine_(parent) {
+        bbs_.fill(0ULL);
+        occupancies_.fill(0ULL);
+        mailbox_.fill(-1);
+
+        // init_zobrist();
+        // initTT();
+        // historyCount = 0;
+    }
     void set_bit(uint64_t& bb, uint8_t sq);
     void clear_bit(uint64_t& bb, uint8_t sq);
     uint8_t get_castling_rights() const;
@@ -578,9 +589,15 @@ public:
     std::vector<std::string> split_string(std::string str, char delimiter);
     void set_FEN(std::string s);
     int code_to_index(std::string code);
+    std::string move_to_code(Move m);
 
-    uint64_t perft_divide(uint16_t depth);
-    uint64_t perft(uint16_t depth);
+    template<Color side_to_move>
+    uint64_t perft_divide(uint8_t depth);
+
+    template<Color side_to_move>
+    uint64_t perft(uint8_t depth);
+
+    Color get_side_to_move() const;
 
 private:
     // a1 = 0, h8 - 63;
@@ -602,14 +619,14 @@ private:
 
     Color side_to_move_;
 
-    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_;
+    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_{};
 
     std::array<uint64_t, 64> pin_ray_{};
 
     Engine& engine_; // Needed to read pregenerated moves and to interact with transposition tables
 };
 
+
+
+
 #include "../src/Engine.tpp"
-
-
-
