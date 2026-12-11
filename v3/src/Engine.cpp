@@ -14,7 +14,7 @@ Move::Move() : data_(0ULL) {}
 
 // The captured piece is left empty on purpose so it can be updated later when making a move
 Move::Move(uint8_t from, uint8_t to, MoveStatus status)
-    : data_(
+    : data_(0ULL |
         (from) |
         (to << 6) |
         (static_cast<uint8_t>(status) << 12)
@@ -34,9 +34,9 @@ Move::Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, in
 
 void Move::save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock) {
     data_ |= (castling_rights << 16) |
-        ((captured_piece & 0xF) << 20) |
-        ((en_passant_square & 0xFF) << 28) |
-        (static_cast<uint64_t>(half_move_clock) << 36);
+        ((captured_piece & 0xFF) << 24) |
+        ((static_cast<uint64_t>(en_passant_square) & 0xFF) << 32) |
+        (static_cast<uint64_t>(half_move_clock) << 40);
 }
 
 uint64_t Move::get_data() const {
@@ -65,11 +65,11 @@ uint8_t Move::get_castling_rights() const {
 }
 
 int8_t Move::get_captured_piece() const {
-    return static_cast<int8_t>((data_ >> 24) & 0xF);
+    return static_cast<int8_t>((data_ >> 24) & 0xFF);
 }
 
 int8_t Move::get_en_passant_square() const {
-    return static_cast<int8_t>((data_ >> 32) & 0xF);
+    return static_cast<int8_t>((data_ >> 32) & 0xFF);
 }
 
 uint8_t Move::get_half_move_clock() const {
@@ -108,6 +108,26 @@ void Board::clear_bit(uint64_t& bb, uint8_t sq) {
 Color Board::get_side_to_move() const {
     return side_to_move_;
 }
+
+void Board::display_mailbox() const
+{
+    std::cout << "\n";
+    for (int rank = 7; rank > -1; rank--)
+    {
+        for (int file = 0; file < 8; file++)
+        {
+            int square = rank * 8 + file;
+            if (!file)
+            {
+                printf(" %d ", rank + 1);
+            }
+            printf(" %d", mailbox_[square]);
+        }
+        std::cout << "\n";
+    }
+    printf("\n    a b c d e f g h\n\n");
+}
+
 
 //
 // FEN PROCESSING
@@ -323,7 +343,7 @@ uint64_t Engine::get_rook_attacks(uint8_t square, uint64_t board_occupancy)
 {
     board_occupancy &= rook_masks_[square];
 
-    int index = (board_occupancy * ROOK_MAGICS[square]) >> (64 - rook_relevant_bits_[square]);
+    uint32_t index = (board_occupancy * ROOK_MAGICS[square]) >> (64 - rook_relevant_bits_[square]);
     return rook_attacks_[square][index];
 }
 

@@ -58,9 +58,8 @@ public:
     // 4 - status
     //
     // 8(4) - castling rights
-    // 8 signed(4) - captured piece
-    // 8 signed(4) - en passant square
-    // 8 - ply counter
+    // 8 signed - captured piece
+    // 8 signed - en passant square
     // 8 - half move clock
 
     Move();
@@ -582,7 +581,7 @@ public:
     void make_move(Move& m);
 
     template<Color side_to_move>
-    void undo_move(Move& m);
+    void undo_move(const Move m);
 
 
     // FEN processing
@@ -598,6 +597,8 @@ public:
     uint64_t perft(uint8_t depth);
 
     Color get_side_to_move() const;
+
+    void display_mailbox() const;
 
 private:
     // a1 = 0, h8 - 63;
