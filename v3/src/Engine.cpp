@@ -444,6 +444,7 @@ void Engine::set_FEN(std::string fen) {
 }
 
 void Engine::launch_perft(uint16_t depth) {
+    main_board_->display_mailbox();
     main_board_->get_side_to_move() == Color::White ? main_board_->perft_divide<Color::White>(depth) : main_board_->perft_divide<Color::Black>(depth);
 }
 

@@ -87,7 +87,7 @@ uint32_t Board::generate_moves(uint32_t count) {
     if (checkers_popcount > 1) { // only king moves are available cause 2 pieces are attacking king
         return count;
     } else if (checkers_popcount == 1) {
-        check_mask = checkers | engine_.between_[king_ind][get_lsb(checkers)];
+        check_mask = checkers | engine_.between_[king_sq][get_lsb(checkers)];
         // not to generate moves for pieces that can block check, we just use this 
         // mask with mask of where piece can go from its location
     }
@@ -505,7 +505,7 @@ uint64_t Board::perft_divide(uint8_t depth) {
         make_move<side_to_move>(move_list_[i]);
 
         uint64_t nodes = perft<enemy>(depth - 1);
-        std::cout << move_to_code(move_list_[i]) << ":" << nodes << '\n';
+        std::cout << move_to_code(move_list_[i]) << ": " << nodes << '\n';
         // display_mailbox();
         total_nodes += nodes;
 
