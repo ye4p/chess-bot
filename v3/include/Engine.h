@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <sstream>
 #include <memory>
+#include <chrono>
+#include <random>
 
 
 class Board;
@@ -441,6 +443,10 @@ public:
 
     void launch_perft(uint16_t depth);
 
+    // TT
+    void init_zobrist();
+    uint64_t compute_hash();
+
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
         10415965774840320ULL, 289360158742577153ULL,
@@ -534,6 +540,13 @@ private:
     std::unique_ptr<Board> main_board_;
 
     friend class Board;
+
+
+    // Zobrist hashing/ TTs
+    uint64_t piece_keys_[12][64];
+    uint64_t castling_keys_[16];
+    uint64_t en_passant_keys_[8];
+    uint64_t side_key;
 };
 
 

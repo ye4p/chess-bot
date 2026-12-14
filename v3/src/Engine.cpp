@@ -20,18 +20,6 @@ Move::Move(uint8_t from, uint8_t to, MoveStatus status)
         (static_cast<uint8_t>(status) << 12)
         ) {}
 
-Move::Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square,  uint8_t half_move_clock) 
-    : data_(
-        (from) |
-        (to << 6) |
-        (status << 12) |
-        (castling_rights << 16) |
-        ((captured_piece & 0xF) << 20) |
-        ((en_passant_square & 0xFF) << 28) |
-        (static_cast<uint64_t>(half_move_clock) << 36)
-        ) {}
-
-
 void Move::save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock) {
     data_ |= (castling_rights << 16) |
         ((captured_piece & 0xFF) << 24) |
@@ -445,7 +433,34 @@ void Engine::set_FEN(std::string fen) {
 
 void Engine::launch_perft(uint16_t depth) {
     main_board_->display_mailbox();
-    main_board_->get_side_to_move() == Color::White ? main_board_->perft_divide<Color::White>(depth) : main_board_->perft_divide<Color::Black>(depth);
+    auto start = std::chrono::steady_clock::now();
+    uint64_t nodes = main_board_->get_side_to_move() == Color::White ? main_board_->perft_divide<Color::White>(depth) : main_board_->perft_divide<Color::Black>(depth);
+    auto end = std::chrono::steady_clock::now();
+
+    std::chrono::duration<double> elapsed = end - start;
+    double seconds = elapsed.count();
+
+    std::cout << "Time: " << seconds << "s\n";
+    std::cout << "NPS: " << (nodes / (seconds)) << "\n";
+    std::cout << "total nodes at depth " << depth << " is " << nodes << '\n';
 }
 
+void Engine::init_zobrist() {
+    std::mt19937_64 rng(123456789);
+    for (auto& piece : piece_keys_) {
+        for (auto& square : piece) {
+            square = rng();
+        }
+    }
+
+    for (auto& key : castling_keys_) {
+        key = rng();
+    }
+
+    for (auto& key : en_passant_keys_) {
+        key = rng();
+    }
+
+    side_key_ = rng();
+}
 

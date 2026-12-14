@@ -30,11 +30,9 @@ uint32_t Board::generate_moves(uint32_t count) {
     uint64_t checkers = 0ULL;
     checkers |= engine_.knight_masks_[king_sq] & bbs_[1 + enemy_color];
     checkers |= engine_.king_masks_[king_sq] & bbs_[5 + enemy_color];
-    checkers |= engine_.pawn_masks_[!static_cast<uint8_t>(side_to_move)][king_sq] & bbs_[enemy_color];
+    checkers |= engine_.pawn_masks_[static_cast<uint8_t>(side_to_move)][king_sq] & bbs_[enemy_color];
     checkers |= engine_.get_rook_attacks(king_sq, occupancies_all) & (bbs_[3 + enemy_color] | bbs_[4 + enemy_color]);
     checkers |= engine_.get_bishop_attacks(king_sq, occupancies_all) & (bbs_[2 + enemy_color] | bbs_[4 + enemy_color]);
-
-
 
     // Finding which squares are safe for our king to go to
     uint64_t king_danger = 0ULL;
@@ -96,10 +94,12 @@ uint32_t Board::generate_moves(uint32_t count) {
 
         // Queen side castling
         constexpr uint8_t rook_square_queen_side = side_to_move == Color::White ? static_cast<uint8_t>(Squares::a1) : static_cast<uint8_t>(Squares::a8);
-        constexpr uint8_t queen_castling_rights = 0b0101;
+        constexpr uint8_t queen_castling_rights = side_to_move == Color::White ? 0b0100 : 0b0001;
         constexpr uint64_t empty_squares_queen_castling = side_to_move == Color::White ? 0xE : 0xE00000000000000;
+        constexpr uint8_t needed_king_sq = side_to_move == Color::White ? static_cast<uint8_t>(Squares::e1) : static_cast<uint8_t>(Squares::e8);
 
         if (
+                needed_king_sq == from &&
                 !is_square_attacked<side_to_move>(occupancies_all, from - 1) && !is_square_attacked<side_to_move>(occupancies_all, from - 2) &&
                 (castling_rights_ & queen_castling_rights) &&
                 (bbs_[3 + your_color] & (1ULL << rook_square_queen_side)) && // check if rook is there
@@ -111,11 +111,12 @@ uint32_t Board::generate_moves(uint32_t count) {
         }
 
         // King side castling
-        constexpr uint8_t king_castling_rights = 0b1010;
+        constexpr uint8_t king_castling_rights = side_to_move == Color::White ? 0b1000 : 0b0010;
         constexpr uint8_t rook_square_king_side = side_to_move == Color::White ? static_cast<uint8_t>(Squares::h1) : static_cast<uint8_t>(Squares::h8);
         constexpr uint64_t empty_squares_king_castling = side_to_move == Color::White ? 0x60 : 0x6000000000000000;
 
         if (
+                needed_king_sq == from &&
                 !is_square_attacked<side_to_move>(occupancies_all, from + 1) && !is_square_attacked<side_to_move>(occupancies_all, from + 2) &&
                 (castling_rights_ & king_castling_rights) &&
                 (bbs_[3 + your_color] & (1ULL << rook_square_king_side)) &&
@@ -161,15 +162,41 @@ uint32_t Board::generate_moves(uint32_t count) {
 
     while (pawns) {
         from = pop_lsb(pawns);
+        uint64_t moves =
+            engine_.pawn_masks_[static_cast<uint8_t>(side_to_move)][from]
+            & (occupancies_enemy |
+               (en_passant_square_ == -1
+                    ? 0ULL
+                    : (1ULL << en_passant_square_)));
 
-        uint64_t moves = engine_.pawn_masks_[static_cast<uint8_t>(side_to_move)][from] & (occupancies_enemy | ((en_passant_square_ != -1) ? 1ULL << en_passant_square_ : 0ULL));
-        moves = mask_moves(moves, from);
+        const uint64_t ep_moves = en_passant_square_ == -1
+            ? 0ULL
+            : moves & (1ULL << en_passant_square_);
+
+        moves = mask_moves(moves & ~ep_moves, from) | ep_moves;
 
         while (moves) {
             uint8_t to = pop_lsb(moves);
 
             if (to == en_passant_square_) {
-                move_list_[count] = Move(from, to, MoveStatus::EnPassant);
+                uint64_t occupancies_all_copy = occupancies_all;
+                occupancies_all_copy &= ~(1ULL << from);
+                const uint8_t captured_pawn_sq = to + (side_to_move == Color::White ? -8 : +8);
+                occupancies_all_copy &= ~(1ULL << captured_pawn_sq);
+                occupancies_all_copy |= 1ULL << to;
+
+                uint64_t remaining_enemy_pawns = bbs_[enemy_color] & ~(1ULL << captured_pawn_sq);
+
+                uint64_t attackers = 0ULL;
+                attackers |= engine_.knight_masks_[king_sq] & bbs_[1 + enemy_color];
+                attackers |= engine_.king_masks_[king_sq] & bbs_[5 + enemy_color];
+                attackers |= engine_.pawn_masks_[static_cast<uint8_t>(side_to_move)][king_sq] & remaining_enemy_pawns;
+                attackers |= engine_.get_rook_attacks(king_sq, occupancies_all_copy) & (bbs_[3 + enemy_color] | bbs_[4 + enemy_color]);
+                attackers |= engine_.get_bishop_attacks(king_sq, occupancies_all_copy) & (bbs_[2 + enemy_color] | bbs_[4 + enemy_color]);
+
+                if (!attackers) {
+                    move_list_[count++] = Move(from, to, MoveStatus::EnPassant);
+                }
             } else if (top_row  & (1ULL << to) & occupancies_enemy) {
                 move_list_[count] = Move(from, to, MoveStatus::KnightPromotionCapture);
                 ++count;
@@ -177,11 +204,10 @@ uint32_t Board::generate_moves(uint32_t count) {
                 ++count;
                 move_list_[count] = Move(from, to, MoveStatus::RookPromotionCapture);
                 ++count;
-                move_list_[count] = Move(from, to, MoveStatus::QueenPromotionCapture);
+                move_list_[count++] = Move(from, to, MoveStatus::QueenPromotionCapture);
             } else {
-                move_list_[count] = Move(from, to, MoveStatus::Capture);
+                move_list_[count++] = Move(from, to, MoveStatus::Capture);
             }
-            ++count;
         }
 
         moves = engine_.pawn_push_[static_cast<uint8_t>(side_to_move)][from] & ~occupancies_all;
@@ -416,7 +442,7 @@ void Board::make_move(Move& m) {
         en_passant_square_ = m.to() + (side_to_move == Color::Black ? +8 : -8);
     }
 
-    if (p == (side_to_move == Color::White ? 5 : 1)) {
+    if (p == (side_to_move == Color::White ? 5 : 11)) {
         castling_rights_ &= (side_to_move == Color::Black ? 0b1100 : 0b0011);
     }
 
@@ -497,7 +523,6 @@ uint64_t Board::perft_divide(uint8_t depth) {
     const uint32_t offset = ply_counter_ * MAX_MOVES;
 
     uint32_t num = generate_moves<side_to_move>(offset);
-    std::cout << num << " moves\n";
 
     for (uint32_t i = offset; i < (num); ++i) {
         ++ply_counter_;
@@ -506,14 +531,12 @@ uint64_t Board::perft_divide(uint8_t depth) {
 
         uint64_t nodes = perft<enemy>(depth - 1);
         std::cout << move_to_code(move_list_[i]) << ": " << nodes << '\n';
-        // display_mailbox();
         total_nodes += nodes;
 
-        undo_move<enemy>(move_list_[i]);
+        undo_move<side_to_move>(move_list_[i]);
         --ply_counter_;
     }
 
-    std::cout << "\n Total nodes at depth " << depth << ": " << total_nodes << "\n";
     return total_nodes;
 }
 
@@ -528,22 +551,16 @@ uint64_t Board::perft(uint8_t depth) {
     const uint32_t offset = ply_counter_ * MAX_MOVES;
 
     uint32_t num = generate_moves<side_to_move>(offset);
-    // if (depth == 1) return num;
+    if (depth == 1) return num - offset;
 
     for (uint32_t i = offset; i < (num); ++i) {
         ++ply_counter_;
 
         make_move<side_to_move>(move_list_[i]);
 
-        // std::cout << "board after MAKING a move: " << move_to_code(move_list_[i]) << ":" << nodes << '\n';
-        // display_mailbox();
-
         nodes += perft<enemy>(depth - 1);
 
-        // std::cout << "board after UNDOING a move: " << move_to_code(move_list_[i]) << ":" << nodes << '\n';
-        // display_mailbox();
-
-        undo_move<enemy>(move_list_[i]);
+        undo_move<side_to_move>(move_list_[i]);
         --ply_counter_;
     }
 
