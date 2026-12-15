@@ -2,7 +2,6 @@
 
 
 
-constexpr int INF = 10'000'000;
 constexpr int MATE_SCORE = 100'000;
 
 
@@ -313,6 +312,28 @@ uint8_t Board::get_half_move_clock() const {
 }
 
 
+uint64_t Board::compute_hash() const {
+    uint64_t hash = 0ULL;
+
+    for (size_t i = 0; i < 64; ++i) {
+        int8_t piece = mailbox_[i];
+
+        if (piece != -1)
+            hash ^= engine_.piece_keys_[piece][i];
+    }
+
+    hash ^= engine_.castling_keys_[castling_rights_];
+
+    if (en_passant_square_ != -1)
+        hash ^= engine_.en_passant_keys_[en_passant_square_ % 8];
+
+    if (side_to_move_ == Color::Black)
+        hash ^= engine_.side_key_;
+
+    return hash;
+}
+
+
 
 
 //
@@ -462,5 +483,24 @@ void Engine::init_zobrist() {
     }
 
     side_key_ = rng();
+}
+
+TTEntry* Engine::probeTT(uint64_t key) {
+    TTEntry& entry = TT_[key & (TT_SIZE - 1)];
+
+    if (entry.depth >= 0 && entry.key == key)
+        return &entry;
+
+    return nullptr;
+}
+
+void Engine::storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move best_move) {
+    TTEntry& entry = TT_[key & (TT_SIZE - 1)];
+
+    if (entry.key != key || depth >= entry.depth || entry.depth < 0) {
+        entry = {
+            best_move, key, score, depth, flag
+        };
+    }
 }
 

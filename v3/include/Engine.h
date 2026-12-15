@@ -16,7 +16,6 @@
 
 class Board;
 
-
 enum class Color : bool {
     White = false,
     Black = true,
@@ -24,6 +23,9 @@ enum class Color : bool {
 
 inline constexpr int MAX_DEPTH = 256;
 inline constexpr int MAX_MOVES = 218;
+inline constexpr int INF = 100'000'000;
+
+constexpr size_t TT_SIZE = 1ULL << 22;
 
 enum class MoveStatus : uint8_t {
     Quiet                  = 0b0000,
@@ -66,7 +68,6 @@ public:
 
     Move();
     Move(uint8_t from, uint8_t to, MoveStatus status);
-    Move(uint8_t from, uint8_t to, uint8_t status, uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
 
     void save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
 
@@ -91,6 +92,19 @@ private:
     uint64_t data_;
 };
 
+enum class TTFlag : uint8_t {
+    Exact,
+    LowerBound,
+    UpperBound,
+};
+
+struct TTEntry {
+    Move best_move = Move();
+    uint64_t key = 0ULL;
+    int score = 0;
+    int16_t depth = -1;
+    TTFlag flag = TTFlag::Exact;
+};
 
 //
 //  Helpers
@@ -136,6 +150,8 @@ public:
         generate_bishop_moves();
         generate_rook_moves();
         generate_between();
+
+        init_zobrist();
     }
 
 
@@ -445,7 +461,8 @@ public:
 
     // TT
     void init_zobrist();
-    uint64_t compute_hash();
+    TTEntry* probeTT(uint64_t key);
+    void storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move best_move);
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -546,10 +563,25 @@ private:
     uint64_t piece_keys_[12][64];
     uint64_t castling_keys_[16];
     uint64_t en_passant_keys_[8];
-    uint64_t side_key;
+    uint64_t side_key_;
+
+    std::array<TTEntry, TT_SIZE> TT_{};
 };
 
 
+
+class Occupancies {
+private:
+    std::array<uint64_t, 2> data_;
+public:
+    constexpr Occupancies() : data_{} {}
+    constexpr T& operator[](Color side_to_move) {
+        return data_[static_cast<uint8_t>(side_to_move)];
+    }
+    constexpr const T& operator[](Color side_to_move) const {
+        return data_[static_cast<uint8_t>(side_to_move)];
+    }
+};
 
 //
 //  Board
@@ -568,7 +600,7 @@ enum class Squares : uint8_t {
 
 class Board {
 public:
-    constexpr Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White),  engine_(parent) {
+    constexpr Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White),  engine_(parent), occupancies_all_(0ULL) {
         bbs_.fill(0ULL);
         occupancies_.fill(0ULL);
         mailbox_.fill(-1);
@@ -577,6 +609,7 @@ public:
         // initTT();
         // historyCount = 0;
     }
+
     void set_bit(uint64_t& bb, uint8_t sq);
     void clear_bit(uint64_t& bb, uint8_t sq);
     uint8_t get_castling_rights() const;
@@ -613,12 +646,26 @@ public:
 
     void display_mailbox() const;
 
+
+    // TT
+    uint64_t compute_hash() const;
+
+    // Search
+    template<Color side_to_move>
+    Move root_search(uint8_t depth);
+
+    template<Color side_to_move>
+    int search(uint8_t depth, int alpha, int beta);
+
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;
     // 0-5 - white pieces. 0 - pawns, 1 - knights, 2 - bishops, 3 - rooks, 4 - queen, 5 - king
     // 6-11 - black pieces. 6 - pawns, 7 - knights, 8 - bishops, 9 - rooks, 10 - queen, 11 - king
-    std::array<uint64_t, 3> occupancies_;
+    std::array<uint64_t, 2> occupancies_;
+
+    uint64_t occupancies_all_
+
     // 0 - all white pieces, 1 - all black pieces, 2 - all pieces
 
     std::array<int8_t, 64> mailbox_;
@@ -638,6 +685,8 @@ private:
     std::array<uint64_t, 64> pin_ray_{};
 
     Engine& engine_; // Needed to read pregenerated moves and to interact with transposition tables
+
+    uint64_t key_;
 };
 
 

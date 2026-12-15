@@ -355,6 +355,7 @@ template<Color side_to_move>
 void Board::make_move(Move& m) {
     uint8_t p = mailbox_[m.from()];
     mailbox_[m.from()] = -1;
+    key_ ^= engine_.piece_keys_[p][m.from()];
     clear_bit(bbs_[p], m.from());
 
     uint8_t old_castling_rights = castling_rights_;
@@ -363,55 +364,54 @@ void Board::make_move(Move& m) {
 
     if (m.is_en_passant()) {
         pc = side_to_move == Color::White ? 6 : 0;
-        clear_bit(bbs_[side_to_move == Color::White ? 6 : 0], m.to() + (side_to_move == Color::White ? -8 : +8));
-        mailbox_[m.to() + (side_to_move == Color::White ? -8 : +8)] = -1;
+        constexpr int captured_pawn_addition = (side_to_move == Color::White ? -8 : +8);
+        clear_bit(bbs_[side_to_move == Color::White ? 6 : 0], m.to() + captured_pawn_addition);
+        mailbox_[m.to() + captured_pawn_addition] = -1;
+        key_ ^= engine_.piece_keys_[side_to_move == Color::White ? 6 : 0][m.to() + captured_pawn_addition];
     } else if (m.is_capture()) {
         pc = mailbox_[m.to()];
 
         clear_bit(bbs_[pc], m.to());
         mailbox_[m.to()] = -1;
-        if (pc == 3 && m.to() == 0)
-        {
+        key_ ^= engine_.piece_keys_[pc][m.to()];
+
+        if (pc == 3 && m.to() == 0) {
+            key_ ^= engine_.castling_keys_[castling_rights_];
             castling_rights_ &= 0b1011;
-        }
-        else if (pc == 3 && m.to() == 7)
-        {
+            key_ ^= engine_.castling_keys_[castling_rights_];
+        } else if (pc == 3 && m.to() == 7) {
+            key_ ^= engine_.castling_keys_[castling_rights_];
             castling_rights_ &= 0b0111;
-        }
-        else if (pc == 9 && m.to() == 56)
-        {
+            key_ ^= engine_.castling_keys_[castling_rights_];
+        } else if (pc == 9 && m.to() == 56) {
+            key_ ^= engine_.castling_keys_[castling_rights_];
             castling_rights_ &= 0b1110;
-        }
-        else if (pc == 9 && m.to() == 63)
-        {
+            key_ ^= engine_.castling_keys_[castling_rights_];
+        } else if (pc == 9 && m.to() == 63) {
+            key_ ^= engine_.castling_keys_[castling_rights_];
             castling_rights_ &= 0b1101;
+            key_ ^= engine_.castling_keys_[castling_rights_];
         }
     }
 
     if (m.is_promotion()) {
         uint8_t promoted_status = m.status() & 0b11;
         if (promoted_status == 3)
-        {
             promoted_status = 4;
-        }
         else if (promoted_status == 2)
-        {
             promoted_status = 3;
-        }
         else if (promoted_status == 1)
-        {
             promoted_status = 2;
-        }
         else
-        {
             promoted_status = 1;
-        }
 
         set_bit(bbs_[promoted_status + (side_to_move == Color::Black ? +6 : +0)], m.to());
         mailbox_[m.to()] = promoted_status + (side_to_move == Color::Black ? +6 : +0);
+        key_ ^= engine_.piece_keys_[promoted_status + (side_to_move == Color::Black ? 6 : 0)][m.to()];
     } else {
         set_bit(bbs_[p], m.to());
         mailbox_[m.to()] = p;
+        key_ ^= engine_.piece_keys_[p][m.to()];
     }
 
     if (m.status() == static_cast<uint8_t>(MoveStatus::QueenCastle) || m.status() == static_cast<uint8_t>(MoveStatus::KingCastle)) {
@@ -421,17 +421,21 @@ void Board::make_move(Move& m) {
         {                                                         // King castle
             clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new + 1); //   Remove rook from old position
             mailbox_[king_new + 1] = -1;
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][king_new + 1];
 
             set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new - 1); //  Add rook to the new position
             mailbox_[king_new - 1] = 3 + (side_to_move == Color::Black ? 6 : 0);
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][king_new + 1];
         }
         else
         {                                                         // Queen castling
             clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new - 2); //  Remove rook from old pos
             mailbox_[king_new - 2] = -1;
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][king_new - 2];
 
             set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], king_new + 1); // Add it to new
             mailbox_[king_new + 1] = 3 + (side_to_move == Color::Black ? 6 : 0);
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][king_new + 1];
         }
     }
 
@@ -439,18 +443,28 @@ void Board::make_move(Move& m) {
 
     en_passant_square_ = -1;
     if (m.status() == static_cast<uint8_t>(MoveStatus::DoublePush)) {
+        if (en_passant_square_ != -1)
+            key_ ^= engine_.en_passant_keys_[en_passant_square_ % 8];
         en_passant_square_ = m.to() + (side_to_move == Color::Black ? +8 : -8);
+        key_ ^= engine_.en_passant_keys_[en_passant_square_ % 8];
     }
 
     if (p == (side_to_move == Color::White ? 5 : 11)) {
+        key_ ^= engine_.castling_keys_[castling_rights_];
         castling_rights_ &= (side_to_move == Color::Black ? 0b1100 : 0b0011);
+        key_ ^= engine_.castling_keys_[castling_rights_];
     }
 
     if (castling_rights_ & (side_to_move == Color::White ? 0b1100 : 0b0011) && (p == (side_to_move == Color::White ? 3 : 9))) {
         if (m.from() == (side_to_move == Color::White ? 0 : 56)) {
+            key_ ^= engine_.castling_keys_[castling_rights_];
             castling_rights_ &= (side_to_move == Color::White ? 0b1011 : 0b1110);
-        } else if (m.from() == (side_to_move == Color::White ? 7 : 63)) {
+            key_ ^= engine_.castling_keys_[castling_rights_];
+        }
+        else if (m.from() == (side_to_move == Color::White ? 7 : 63)) {
+            key_ ^= engine_.castling_keys_[castling_rights_];
             castling_rights_ &= (side_to_move == Color::White ? 0b0111 : 0b1101);
+            key_ ^= engine_.castling_keys_[castling_rights_];
         }
     }
 
@@ -460,42 +474,57 @@ void Board::make_move(Move& m) {
         ++half_move_clock_;
 
     side_to_move_ = side_to_move == Color::White ? Color::Black : Color::White;
+    key_ ^= engine_.side_key_;
 }
 
 template<Color side_to_move>
 void Board::undo_move(const Move m) {
+    if (en_passant_square_ != -1)
+        key_ ^= engine_.en_passant_keys_[en_passant_square_ % 8];
     en_passant_square_ = m.get_en_passant_square();
+    if (en_passant_square_ != -1)
+        key_ ^= engine_.en_passant_keys_[en_passant_square_ % 8];
+    key_ ^= engine_.castling_keys_[castling_rights_];
     castling_rights_ = m.get_castling_rights();
+    key_ ^= engine_.castling_keys_[castling_rights_];
     half_move_clock_ = m.get_half_move_clock();
     side_to_move_ = side_to_move == Color::White ? Color::Black : Color::White;
+    key_ ^= engine_.side_key_;
 
     int8_t p = mailbox_[m.to()];
     mailbox_[m.to()] = -1;
+    key_ ^= engine_.piece_keys_[p][m.to()];
 
     clear_bit(bbs_[p], m.to());
 
     if (m.status() == static_cast<uint8_t>(MoveStatus::EnPassant)) {
         set_bit(bbs_[m.get_captured_piece()], m.to() + (side_to_move == Color::Black ? +8 : -8));
         mailbox_[m.to() + (side_to_move == Color::Black ? +8 : -8)] = m.get_captured_piece();
+        key_ ^= engine_.piece_keys_[m.get_captured_piece()][m.to() + (side_to_move == Color::Black ? +8 : -8)];
     } else if (m.get_captured_piece() != -1) {
 
         set_bit(bbs_[m.get_captured_piece()], m.to());
         mailbox_[m.to()] = m.get_captured_piece();
+        key_ ^= engine_.piece_keys_[m.get_captured_piece()][m.to()];
     }
 
     if (m.is_castling()) {
         if (m.status() == static_cast<uint8_t>(MoveStatus::KingCastle)) {
             clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() - 1); //   Remove rook from old position
             mailbox_[m.to() - 1] = -1;
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][m.to() - 1];
 
             set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() + 1); //  Add rook to the new position
             mailbox_[m.to() + 1] = 3 + (side_to_move == Color::Black ? 6 : 0);
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][m.to() + 1];
         } else {
             clear_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() + 1); //  Remove rook from old pos
             mailbox_[m.to() + 1] = -1;
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][m.to() + 1];
 
             set_bit(bbs_[3 + (side_to_move == Color::Black ? 6 : 0)], m.to() - 2); // Add it to new
             mailbox_[m.to() - 2] = 3 + (side_to_move == Color::Black ? 6 : 0);
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][m.to() - 2];
         }
     }
 
@@ -504,11 +533,13 @@ void Board::undo_move(const Move m) {
     {
         set_bit(bbs_[p], m.from());
         mailbox_[m.from()] = p;
+        key_ ^= engine_.piece_keys_[p][m.from()];
     }
     else // if IS promotion, but the pawn back.
     {
         set_bit(bbs_[side_to_move == Color::Black ? 6 : 0], m.from());
         mailbox_[m.from()] = (side_to_move == Color::Black ? 6 : 0);
+        key_ ^= engine_.piece_keys_[side_to_move == Color::Black ? 6 : 0][m.from()];
     }
 }
 
@@ -551,7 +582,7 @@ uint64_t Board::perft(uint8_t depth) {
     const uint32_t offset = ply_counter_ * MAX_MOVES;
 
     uint32_t num = generate_moves<side_to_move>(offset);
-    if (depth == 1) return num - offset;
+    // if (depth == 1) return num - offset;
 
     for (uint32_t i = offset; i < (num); ++i) {
         ++ply_counter_;
@@ -565,4 +596,120 @@ uint64_t Board::perft(uint8_t depth) {
     }
 
     return nodes;
+}
+
+template <Color side_to_move>
+Move Board::root_search(uint8_t depth) {
+    constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
+
+    const uint32_t offset = ply_counter_ * MAX_MOVES;
+
+    uint32_t num = generate_moves<side_to_move>(offset);
+
+    constexpr int best = INF;
+    constexpr int alpha = -INF;
+    constexpr int beta = INF;
+
+    Move best_move = move_list_[offset];
+
+    for (uint32_t i = offset; i < num; ++i) {
+        make_move<side_to_move>(move_list_[i]);
+        ++ply_counter_;
+
+        int score = -search<enemy>(depth - 1, -beta, -alpha);
+
+        undo_move<side_to_move>(move_list_[i]);
+        --ply_counter_;
+
+        if (score > best) {
+            best = score;
+            best_move = move_list_[i];
+        }
+
+        if (score > alpha)
+            alpha = score;
+    }
+
+    if (offset == num) {
+        // if no legal moves are found
+    }
+
+    return best_move;
+}
+
+template <Color side_to_move>
+int Board::search(uint8_t depth, int alpha, int beta) {
+    constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
+
+    int best = -INF;
+    Move best_move = Move();
+
+    int orig_alpha = alpha;
+
+    TTEntry* entry = engine_.probeTT(key_);
+
+    if (entry) {
+        best_move = entry->best_move;
+
+        if (entry->depth >= depth) {
+            int score = entry->score;
+
+            if (entry->flag == TTFlag::Exact)
+                return score;
+
+            if (entry->flag == TTFlag::LowerBound && score >= beta)
+                return score;
+
+            if (entry->flag == TTFlag::UpperBound && score <= alpha)
+                return score;
+        }
+    }
+
+    if (!depth) {
+        // return quiescence(alpha, beta);
+    }
+
+    uint32_t offset = ply_counter_ * MAX_MOVES;
+
+    uint32_t num = generate_moves<side_to_move>(offset);
+
+    if (!num) {
+        // return is_square_attacked<side_to_move>();
+    }
+
+    for (uint32_t i = offset; i < num; ++i) {
+        make_move<side_to_move>(move_list_[i]);
+        ++ply_counter_;
+
+        int score = -search<enemy>(depth - 1, -beta, -alpha);
+
+        undo_move<side_to_move>(move_list_[i]);
+        --ply_counter_;
+
+        if (score > best) {
+            best = score;
+            best_move = move_list_[i];
+        }
+
+        if (score >= beta) {
+            return best;
+        }
+
+        if (score > alpha) {
+            alpha = score;
+        }
+    }
+
+    TTFlag flag;
+
+    if (best <= orig_alpha)
+        flag = TTFlag::UpperBound;
+    else if (best >= beta)
+        flag = TTFlag::LowerBound;
+    else
+        flag = TTFlag::Exact;
+
+    engine_.storeTT(key_, depth, best, flag, best_move);
+
+    return best;
 }

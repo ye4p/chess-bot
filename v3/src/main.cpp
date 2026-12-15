@@ -2,9 +2,9 @@
 #include <iostream>
 
 int main() {
-    Engine e;
+    auto e = std::make_unique<Engine>();
     // default position
-    e.set_FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    e->set_FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
 
     // kiwipete
     // e.set_FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
@@ -15,6 +15,6 @@ int main() {
     // Pos 4
     // e.set_FEN("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1");
 
-    e.launch_perft(7);
+    e->launch_perft(7);
     return 0;
 }
