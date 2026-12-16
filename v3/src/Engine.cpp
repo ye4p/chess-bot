@@ -2,7 +2,8 @@
 
 
 
-constexpr int MATE_SCORE = 100'000;
+constexpr int MATE_SCORE = 29'000;
+constexpr int MATE_THRESHOLD = 29'000;
 
 
 //
@@ -238,6 +239,16 @@ void Board::set_FEN(std::string s)
             half_move_clock_ = std::stoi(vec[4]);
         }
     }
+
+    for (size_t i = 0; i < 6; ++i) {
+        occupancies_[Color::White] |= bbs_[i];
+    }
+
+    for (size_t i = 6; i < 12; ++i) {
+        occupancies_[Color::Black] |= bbs_[i];
+    }
+
+    occupancies_all_ = occupancies_[Color::White] | occupancies_[Color::Black];
 }
 
 int Board::code_to_index(std::string code)
@@ -504,3 +515,30 @@ void Engine::storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move b
     }
 }
 
+int Engine::score_to_TT(int score, uint8_t ply) {
+    if (score >= MATE_THRESHOLD)
+        return score + ply;
+
+    if (score <= -MATE_THRESHOLD)
+        return score - ply;
+
+    return score;
+}
+
+int Engine::score_from_TT(int score, uint8_t ply) {
+    if (score >= MATE_THRESHOLD)
+        return score - ply;
+
+    if (score <= -MATE_THRESHOLD)
+        return score + ply;
+
+    return score;
+}
+
+void score_moves(uint32_t offset, uint32_t num) {
+    for (uint32_t i = offset; i < num; ++i) {
+        if (move_list_[i].is_capture()) {
+            move_scores_[i] = engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]
+        }
+    }
+}

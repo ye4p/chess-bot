@@ -463,6 +463,8 @@ public:
     void init_zobrist();
     TTEntry* probeTT(uint64_t key);
     void storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move best_move);
+    int score_to_TT(int score, uint8_t ply);
+    int score_from_TT(int score, uint8_t ply);
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -566,6 +568,16 @@ private:
     uint64_t side_key_;
 
     std::array<TTEntry, TT_SIZE> TT_{};
+
+    const int8_t mvv_lva[6][6]= {
+//  victim: P    N    B    R    Q    K
+          { 15,  25,  35,  45,  55,  65 }, // attacker: P
+          { 14,  24,  34,  44,  54,  64 }, // attacker: N
+          { 13,  23,  33,  43,  53,  63 }, // attacker: B
+          { 12,  22,  32,  42,  52,  62 }, // attacker: R
+          { 11,  21,  31,  41,  51,  61 }, // attacker: Q
+          { 10,  20,  30,  40,  50,  60 }, // attacker: K 
+    };
 };
 
 
@@ -575,10 +587,11 @@ private:
     std::array<uint64_t, 2> data_;
 public:
     constexpr Occupancies() : data_{} {}
-    constexpr T& operator[](Color side_to_move) {
+
+    constexpr uint64_t& operator[](Color side_to_move) noexcept {
         return data_[static_cast<uint8_t>(side_to_move)];
     }
-    constexpr const T& operator[](Color side_to_move) const {
+    constexpr uint64_t operator[](Color side_to_move) const noexcept {
         return data_[static_cast<uint8_t>(side_to_move)];
     }
 };
@@ -600,9 +613,8 @@ enum class Squares : uint8_t {
 
 class Board {
 public:
-    constexpr Board(Engine& parent) : castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White),  engine_(parent), occupancies_all_(0ULL) {
+    constexpr Board(Engine& parent) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White),  engine_(parent) {
         bbs_.fill(0ULL);
-        occupancies_.fill(0ULL);
         mailbox_.fill(-1);
 
         // init_zobrist();
@@ -657,14 +669,37 @@ public:
     template<Color side_to_move>
     int search(uint8_t depth, int alpha, int beta);
 
+    template<Color side_to_move>
+    int quiescence(int alpha, int beta);
+
+    template <Color side_to_move>
+    inline void set_bit_bbs(uint8_t piece, uint8_t sq) {
+        uint64_t mask = 1ULL << sq;
+
+        bbs_[piece] |= mask;
+        occupancies_[side_to_move] |= mask;
+        occupancies_all_ |= mask;
+    }
+
+    template <Color side_to_move>
+    inline void clear_bit_bbs(uint8_t piece, uint8_t sq) {
+        uint64_t mask = ~(1ULL << sq);
+
+        bbs_[piece] &= mask;
+        occupancies_[side_to_move] &= mask;
+        occupancies_all_ &= mask;
+    }
+
+    void score_moves(uint32_t offset, uint32_t num);
+
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;
     // 0-5 - white pieces. 0 - pawns, 1 - knights, 2 - bishops, 3 - rooks, 4 - queen, 5 - king
     // 6-11 - black pieces. 6 - pawns, 7 - knights, 8 - bishops, 9 - rooks, 10 - queen, 11 - king
-    std::array<uint64_t, 2> occupancies_;
+    Occupancies occupancies_;
 
-    uint64_t occupancies_all_
+    uint64_t occupancies_all_;
 
     // 0 - all white pieces, 1 - all black pieces, 2 - all pieces
 
@@ -680,7 +715,8 @@ private:
 
     Color side_to_move_;
 
-    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_{};
+    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_;
+    std::array<int, MAX_MOVES * MAX_DEPTH> move_scores_;
 
     std::array<uint64_t, 64> pin_ray_{};
 
