@@ -27,6 +27,14 @@ void Move::save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_p
         (static_cast<uint64_t>(half_move_clock) << 40);
 }
 
+void Move::save_score(uint8_t score) {
+    data_ |= static_cast<uint64_t>(score) << 56;
+}
+
+bool Move::operator==(const Move& other) {
+    return data_ == other.data_;
+}
+
 uint64_t Move::get_data() const {
     return data_;
 }
@@ -64,6 +72,9 @@ uint8_t Move::get_half_move_clock() const {
     return static_cast<uint8_t>((data_ >> 40) & 0xFF);
 }
 
+uint8_t Move::get_score() {
+    return score >> 56;
+}
 
 bool Move::is_promotion() const {
     return (data_ >> 12) & 0b1000;
@@ -535,10 +546,21 @@ int Engine::score_from_TT(int score, uint8_t ply) {
     return score;
 }
 
-void score_moves(uint32_t offset, uint32_t num) {
+void score_moves(uint32_t offset, uint32_t num, const Move& tt_move) {
     for (uint32_t i = offset; i < num; ++i) {
-        if (move_list_[i].is_capture()) {
-            move_scores_[i] = engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]
+        if (move_list_[i] == tt_move) {
+            moves_list_[i].save_score(255);
+        } else if (move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotion) ||
+                   move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotionCapture)) {
+            moves_list_[i].save_score(200);
+        } else if (move_list_[i].is_capture()) {
+            move_list_[i].save_score(engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]);
         }
     }
+}
+
+void sort_moves(uint32_t offset, uint32_t num) {
+    std::sort(move_list_.begin() + offset, move_list_.begin() + num, [](const Move& lhs, const Move& rhs) {
+        return lhs.get_score() > rhs.get_score();
+    });
 }

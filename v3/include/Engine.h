@@ -70,6 +70,9 @@ public:
     Move(uint8_t from, uint8_t to, MoveStatus status);
 
     void save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
+    void save_score(uint8_t score);
+
+    bool operator==(const Move& other);
 
     uint64_t get_data() const;
     uint8_t from() const;
@@ -578,6 +581,64 @@ private:
           { 11,  21,  31,  41,  51,  61 }, // attacker: Q
           { 10,  20,  30,  40,  50,  60 }, // attacker: K 
     };
+
+    const std::array<int> piece_value_arr = {
+        {0, 100},
+        {1, 300},
+        {2, 320},
+        {3, 500},
+        {4, 900},
+        {5, 20000},
+        {6, -100},
+        {7, -300},
+        {8, -320},
+        {9, -500},
+        {10, -900},
+        {11, -20000},
+    };
+
+    const int PST[5][64] = {
+        {0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50,
+         10, 10, 20, 30, 30, 20, 10, 10,
+         5, 5, 10, 25, 25, 10, 5, 5,
+         0, 0, 0, 20, 20, 0, 0, 0,
+         5, -5, -10, 0, 0, -10, -5, 5,
+         5, 10, 10, -20, -20, 10, 10, 5,
+         0, 0, 0, 0, 0, 0, 0, 0},
+        {-50, -40, -30, -30, -30, -30, -40, -50,
+         -40, -20, 0, 0, 0, 0, -20, -40,
+         -30, 0, 10, 15, 15, 10, 0, -30,
+         -30, 5, 15, 20, 20, 15, 5, -30,
+         -30, 0, 15, 20, 20, 15, 0, -30,
+         -30, 5, 10, 15, 15, 10, 5, -30,
+         -40, -20, 0, 0, 0, 0, -20, -40,
+         -50, -40, -30, -30, -30, -30, -40, -50},
+        {-20, -10, -10, -10, -10, -10, -10, -20,
+         -10, 0, 0, 0, 0, 0, 0, -10,
+         -10, 0, 5, 10, 10, 5, 0, -10,
+         -10, 5, 5, 10, 10, 5, 5, -10,
+         -10, 0, 10, 10, 10, 10, 0, -10,
+         -10, 10, 10, 10, 10, 10, 10, -10,
+         -10, 5, 0, 0, 0, 0, 5, -10,
+         -20, -10, -10, -10, -10, -10, -10, -20},
+        {-10, -10, -10, -10, -10, -10, -10, -10,
+         -10, 10, 10, 10, 10, 10, 10, -10,
+         -10, 10, 10, 10, 10, 10, 10, -10,
+         -10, 10, 10, 10, 10, 10, 10, -10,
+         -10, 10, 10, 10, 10, 10, 10, -10,
+         -10, 10, 10, 10, 10, 10, 10, -10,
+         10, 20, 20, 20, 20, 20, 20, 10,
+         0, 0, 10, 20, 20, 10, 0, 0},
+        {-20, -10, -10, -5, -5, -10, -10, -20,
+         -10, 0, 0, 0, 0, 0, 0, -10,
+         -10, 0, 5, 5, 5, 5, 0, -10,
+         -5, 0, 5, 5, 5, 5, 0, -5,
+         0, 0, 5, 5, 5, 5, 0, -5,
+         -10, 5, 5, 5, 5, 5, 0, -10,
+         -10, 0, 5, 0, 0, 0, 0, -10,
+         -20, -10, -10, -5, -5, -10, -10, -20}
+    };
+
 };
 
 
@@ -670,7 +731,7 @@ public:
     int search(uint8_t depth, int alpha, int beta);
 
     template<Color side_to_move>
-    int quiescence(int alpha, int beta);
+    int quiescence(int alpha, int beta, uint8_t depth);
 
     template <Color side_to_move>
     inline void set_bit_bbs(uint8_t piece, uint8_t sq) {
@@ -690,7 +751,9 @@ public:
         occupancies_all_ &= mask;
     }
 
-    void score_moves(uint32_t offset, uint32_t num);
+    void score_moves(uint32_t offset, uint32_t num, Move tt_move);
+    void sort_moves(uint32_t offset, uint32_t num);
+    int evaluate();
 
 private:
     // a1 = 0, h8 - 63;
@@ -716,7 +779,6 @@ private:
     Color side_to_move_;
 
     std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_;
-    std::array<int, MAX_MOVES * MAX_DEPTH> move_scores_;
 
     std::array<uint64_t, 64> pin_ray_{};
 
