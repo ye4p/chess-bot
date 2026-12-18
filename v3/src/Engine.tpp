@@ -930,7 +930,7 @@ int Board::search(uint8_t depth, int alpha, int beta) {
         best_move = entry->best_move;
 
         if (entry->depth >= depth) {
-            int score = score_from_TT(entry->score, ply);
+            int score = score_from_TT(entry->score, ply_counter_);
 
             if (entry->flag == TTFlag::Exact)
                 return score;
@@ -944,7 +944,7 @@ int Board::search(uint8_t depth, int alpha, int beta) {
     }
 
     if (!depth) {
-        return quiescence(alpha, beta, 8); // 8 because it is enough.
+        return quiescence<side_to_move>(alpha, beta, 8); // 8 because it is enough.
     }
 
     uint32_t offset = ply_counter_ * MAX_MOVES;
@@ -952,9 +952,9 @@ int Board::search(uint8_t depth, int alpha, int beta) {
     uint32_t num = generate_moves<side_to_move>(offset);
 
     if (!num)
-        return is_square_attacked<side_to_move>(occupancies_all, get_lsb(bbs_[side_to_move == Color::White ? 5 : 11]) ? -MATE_SCORE + ply : 0);
+        return is_square_attacked<side_to_move>(occupancies_all_, get_lsb(bbs_[side_to_move == Color::White ? 5 : 11])) ? -MATE_SCORE + ply_counter_ : 0;
 
-    score_moves(offset, num);
+    score_moves(offset, num, best_move);
     sort_moves(offset, num);
 
     for (uint32_t i = offset; i < num; ++i) {
@@ -971,8 +971,10 @@ int Board::search(uint8_t depth, int alpha, int beta) {
             best_move = move_list_[i];
         }
 
-        if (score >= beta)
+        if (score >= beta) {
+            engine_.storeTT(key_, depth, score_to_TT(best, ply_counter_), TTFlag::LowerBound, best_move);
             return best;
+        }
 
         if (score > alpha)
             alpha = score;
@@ -987,63 +989,60 @@ int Board::search(uint8_t depth, int alpha, int beta) {
     else
         flag = TTFlag::Exact;
 
-    engine_.storeTT(key_, depth, score_to_TT(best, ply), flag, best_move);
+    engine_.storeTT(key_, depth, score_to_TT(best, ply_counter_), flag, best_move);
 
     return best;
 }
 
 template <Color side_to_move>
 int Board::quiescence(int alpha, int beta, uint8_t depth) {
-    if (!depth) {
-        // return evaluate();
-    }
-    (void)alpha;
-    (void)beta;
+    constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
 
-    return 0;
-}
+    const bool in_check = is_square_attacked<side_to_move>(occupancies_all_, get_lsb(bbs_[side_to_move == Color::White ? 5 : 11]));
 
-int Board::evaluate() {
-    int val = 0;
-    for (size_t i = 0; i < 12; ++i) {
-        uint64_t bb = bbs_[i];
+    int best = -INF;
 
-        const bool black = i > 5;
-        const uint8_t pst_idx = black ? i - 6 : i;
-        const int sign = black ? -1 : 1;
-        const Color c = black ? Color::Black : Color::White;
+    if (!in_check) {
+        int stand_pat = evaluate();
 
-        uint8_t sq;
-        while (bb) {
-            sq = pop_lsb(bb);
+        best = stand_pat;
 
-            switch (i % 6) {
-                case 1:
-                    val += sign * 4 * std::popcount(engine_.knight_masks_[sq] & ~occupancies[c]);
-                    break;
-                case 2:
-                    val += sign * 4 * std::popcount(engine_.get_bishop_attacks(sq, occupancies_all_) & ~occupancies_[c]);
-                    break;
-                case 3:
-                    val += sign * 2 * std::popcount(engine_.get_rook_attacks(sq, occupancies_all_) & ~occupancies_[c]);
-                    break;
-                case 4:
-                    val += sign * std::popcount((engine_.get_bishop_attacks(sq, occupancies_all_) | engine_.get_rook_attacks(sq, occupancies_all_)) & ~occupancies_[c]);
-                    break;
-                case 5:
-                    // evaluate king safety
-                    int hor = sq / 8;
-                    int ver = sq % 8;
-                    const std::array<int, 2> up = {1, 2};
-                    const std::array<int, 3> sides = {-1, 0, 1};
+        if (stand_pat >= beta) return stand_pat;
 
-                    break;
-            }
+        if (stand_pat > alpha) alpha = stand_pat;
 
-            val += piece_value_arr[i];
-
-            val += sing * engine_.PST[pst_idx][black ? 63 - sq : sq];
-        }
+        if (!depth) return stand_pat;
     }
 
+    const uint32_t offset = MAX_MOVES * ply_counter_;
+
+    const uint32_t num = in_check ? generate_moves<side_to_move>(offset) : generate_captures<side_to_move>(offset);
+
+    if (in_check && num == offset)
+        return -MATE_SCORE + ply_counter_;
+
+    score_moves(offset, num);
+    sort_moves(offset, num);
+
+    for (uint32_t i = offset; i < num; ++i) {
+        ++ply_counter_;
+        make_move<side_to_move>(move_list_[i]);
+
+        int score = -quiescence<enemy>(-beta, -alpha, depth > 0 ? depth - 1 : 0);
+
+        --ply_counter_;
+        undo_move<side_to_move>(move_list_[i]);
+
+
+        if (score > best)
+            best = score;
+        if (score >= beta)
+            return best;
+        if (score > alpha)
+            alpha = score;
+    }
+
+    return best;
 }
+
+

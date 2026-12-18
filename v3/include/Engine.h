@@ -14,6 +14,9 @@
 #include <random>
 
 
+constexpr int MATE_SCORE = 29'000;
+constexpr int MATE_THRESHOLD = 29'000;
+
 class Board;
 
 enum class Color : bool {
@@ -85,6 +88,7 @@ public:
     int8_t get_en_passant_square() const;
     uint8_t get_ply_counter() const;
     uint8_t get_half_move_clock() const;
+    uint8_t get_score() const;
 
     bool is_promotion() const;
     bool is_en_passant() const;
@@ -466,8 +470,7 @@ public:
     void init_zobrist();
     TTEntry* probeTT(uint64_t key);
     void storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move best_move);
-    int score_to_TT(int score, uint8_t ply);
-    int score_from_TT(int score, uint8_t ply);
+    
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -582,19 +585,19 @@ private:
           { 10,  20,  30,  40,  50,  60 }, // attacker: K 
     };
 
-    const std::array<int> piece_value_arr = {
-        {0, 100},
-        {1, 300},
-        {2, 320},
-        {3, 500},
-        {4, 900},
-        {5, 20000},
-        {6, -100},
-        {7, -300},
-        {8, -320},
-        {9, -500},
-        {10, -900},
-        {11, -20000},
+    const std::array<int, 12> piece_value_arr = {
+        100,
+        300,
+        320,
+        500,
+        900,
+        0,
+        -100,
+        -300,
+        -320,
+        -500,
+        -900,
+        0,
     };
 
     const int PST[5][64] = {
@@ -672,9 +675,15 @@ enum class Squares : uint8_t {
     a8, b8, c8, d8, e8, f8 ,g8, h8
 };
 
+enum class GameStage : uint8_t {
+    Opening = 0,
+    Middlegame = 1,
+    Endgame = 2,
+};
+
 class Board {
 public:
-    constexpr Board(Engine& parent) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White),  engine_(parent) {
+    constexpr Board(Engine& parent) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent) {
         bbs_.fill(0ULL);
         mailbox_.fill(-1);
 
@@ -692,6 +701,9 @@ public:
 
     template<Color side_to_move>
     uint32_t generate_moves(uint32_t count);    // The offset
+
+    template<Color side_to_move>
+    uint32_t generate_captures(uint32_t count);
 
     template<Color side_to_move>
     bool is_square_attacked(uint64_t occupancies_all, uint8_t sq);
@@ -722,6 +734,8 @@ public:
 
     // TT
     uint64_t compute_hash() const;
+    int score_to_TT(int score, uint8_t ply);
+    int score_from_TT(int score, uint8_t ply);
 
     // Search
     template<Color side_to_move>
@@ -751,7 +765,7 @@ public:
         occupancies_all_ &= mask;
     }
 
-    void score_moves(uint32_t offset, uint32_t num, Move tt_move);
+    void score_moves(uint32_t offset, uint32_t num, const Move& tt_move = Move());
     void sort_moves(uint32_t offset, uint32_t num);
     int evaluate();
 

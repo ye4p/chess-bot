@@ -2,8 +2,6 @@
 
 
 
-constexpr int MATE_SCORE = 29'000;
-constexpr int MATE_THRESHOLD = 29'000;
 
 
 //
@@ -72,8 +70,8 @@ uint8_t Move::get_half_move_clock() const {
     return static_cast<uint8_t>((data_ >> 40) & 0xFF);
 }
 
-uint8_t Move::get_score() {
-    return score >> 56;
+uint8_t Move::get_score() const {
+    return data_ >> 56;
 }
 
 bool Move::is_promotion() const {
@@ -526,7 +524,7 @@ void Engine::storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move b
     }
 }
 
-int Engine::score_to_TT(int score, uint8_t ply) {
+int Board::score_to_TT(int score, uint8_t ply) {
     if (score >= MATE_THRESHOLD)
         return score + ply;
 
@@ -536,7 +534,7 @@ int Engine::score_to_TT(int score, uint8_t ply) {
     return score;
 }
 
-int Engine::score_from_TT(int score, uint8_t ply) {
+int Board::score_from_TT(int score, uint8_t ply) {
     if (score >= MATE_THRESHOLD)
         return score - ply;
 
@@ -546,21 +544,113 @@ int Engine::score_from_TT(int score, uint8_t ply) {
     return score;
 }
 
-void score_moves(uint32_t offset, uint32_t num, const Move& tt_move) {
-    for (uint32_t i = offset; i < num; ++i) {
-        if (move_list_[i] == tt_move) {
-            moves_list_[i].save_score(255);
-        } else if (move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotion) ||
-                   move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotionCapture)) {
-            moves_list_[i].save_score(200);
-        } else if (move_list_[i].is_capture()) {
-            move_list_[i].save_score(engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]);
+void Board::score_moves(uint32_t offset, uint32_t num, const Move& tt_move) {
+    if (tt_move == Move()) {
+        for (uint32_t i = offset; i < num; ++i) {
+            if (move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotion) ||
+                move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotionCapture)) {
+                move_list_[i].save_score(200);
+            } else if (move_list_[i].is_capture()) {
+                move_list_[i].save_score(engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]);
+            }
         }
-    }
+
+    } else {
+        for (uint32_t i = offset; i < num; ++i) {
+            if (move_list_[i] == tt_move) {
+                move_list_[i].save_score(255);
+            } else if (move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotion) ||
+                       move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotionCapture)) {
+                move_list_[i].save_score(200);
+            } else if (move_list_[i].is_capture()) {
+                move_list_[i].save_score(engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]);
+            }
+        }
+    {
 }
 
-void sort_moves(uint32_t offset, uint32_t num) {
+void Board::sort_moves(uint32_t offset, uint32_t num) {
     std::sort(move_list_.begin() + offset, move_list_.begin() + num, [](const Move& lhs, const Move& rhs) {
         return lhs.get_score() > rhs.get_score();
     });
+}
+
+int Board::evaluate() {
+    int val = 0;
+
+    GameStage stage;
+    if (ply_counter_ < 25)      stage = GameStage::Opening;
+    else if (ply_counter_ < 70) stage = GameStage::Middlegame;
+    else                        stage = GameStage::Endgame;
+
+    for (size_t i = 0; i < 12; ++i) {
+        uint64_t bb = bbs_[i];
+
+        const bool black = i > 5;
+        const uint8_t pst_idx = black ? i - 6 : i;
+        const int sign = black ? -1 : 1;
+        const Color c = black ? Color::Black : Color::White;
+
+        const uint8_t friendly_pawn_idx = black ? 6 : 0;
+        const uint8_t enemy_pawn_idx = black ? 0 : 6;
+
+        const uint8_t piece_num = i % 6;
+
+        // Discourages double pawns
+        if (!piece_num)
+            val += -sign * 20 * std::popcount(bbs_[i] & (bbs_[i] << 8));
+
+        uint8_t sq;
+        while (bb) {
+            sq = pop_lsb(bb);
+
+            switch (piece_num) {
+                case 1:
+                    val += sign * 4 * std::popcount(engine_.knight_masks_[sq] & ~occupancies_[c]);
+                    break;
+                case 2:
+                    val += sign * 4 * std::popcount(engine_.get_bishop_attacks(sq, occupancies_all_) & ~occupancies_[c]);
+                    break;
+                case 3:
+                    val += sign * 2 * std::popcount(engine_.get_rook_attacks(sq, occupancies_all_) & ~occupancies_[c]);
+                    break;
+                case 4:
+                    val += sign * std::popcount((engine_.get_bishop_attacks(sq, occupancies_all_) | engine_.get_rook_attacks(sq, occupancies_all_)) & ~occupancies_[c]);
+                    break;
+                case 5:
+                                        // evaluate king safety
+                    int rank = sq / 8;
+                    int file = sq % 8;
+
+                    const std::array<int, 3> sides = {-1, 0, 1};
+                    const std::array<int, 2> up = {1, 2};
+
+                    for (size_t i = 0; i < sides.size(); ++i) {
+                        for (size_t j = 0; j < up.size(); ++j) {
+                            int new_rank = rank + sign * up[j];
+                            int new_file = file + sides[i];
+
+                            if (new_rank < 0 || new_rank > 8 || new_file < 0 || new_file > 8) continue;
+
+                            int new_sq = new_rank * 8 + new_file;
+
+                            // Encourage presence of friendly pawns before king
+                            if (bbs_[friendly_pawn_idx] & (1ULL << new_sq))
+                                val += sign * 8 * (3 - up[j]) * static_cast<int>(stage);
+
+                            // Discourage presence of enemy pawns before king
+                            if (bbs_[enemy_pawn_idx] & (1ULL << new_sq))
+                                val += -sign * 8 * (3 - up[j]);
+                        }
+                    }
+                    break;
+            }
+
+            val += engine_.piece_value_arr[i];
+
+            val += sign * engine_.PST[pst_idx][black ? 63 - sq : sq];
+        }
+    }
+
+    return val;
 }
