@@ -486,6 +486,20 @@ void Engine::launch_perft(uint16_t depth) {
     std::cout << "total nodes at depth " << depth << " is " << nodes << '\n';
 }
 
+void Engine::launch_search(uint16_t depth) {
+    main_board_->display_mailbox();
+    auto start = std::chrono::steady_clock::now();
+    Move best_move = main_board_->get_side_to_move() == Color::White ? main_board_->root_search<Color::White>(depth) : main_board_->root_search<Color::Black>(depth);
+    auto end = std::chrono::steady_clock::now();
+
+    std::chrono::duration<double> elapsed = end - start;
+    double seconds = elapsed.count();
+
+    std::cout << "Time: " << seconds << "s\n";
+    std::cout << "best move at depth " << depth << " is " << main_board_->move_to_code(best_move) << '\n';
+
+}
+
 void Engine::init_zobrist() {
     std::mt19937_64 rng(123456789);
     for (auto& piece : piece_keys_) {
@@ -542,31 +556,6 @@ int Board::score_from_TT(int score, uint8_t ply) {
         return score + ply;
 
     return score;
-}
-
-void Board::score_moves(uint32_t offset, uint32_t num, const Move& tt_move) {
-    if (tt_move == Move()) {
-        for (uint32_t i = offset; i < num; ++i) {
-            if (move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotion) ||
-                move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotionCapture)) {
-                move_list_[i].save_score(200);
-            } else if (move_list_[i].is_capture()) {
-                move_list_[i].save_score(engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]);
-            }
-        }
-
-    } else {
-        for (uint32_t i = offset; i < num; ++i) {
-            if (move_list_[i] == tt_move) {
-                move_list_[i].save_score(255);
-            } else if (move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotion) ||
-                       move_list_[i].status() == static_cast<uint8_t>(MoveStatus::QueenPromotionCapture)) {
-                move_list_[i].save_score(200);
-            } else if (move_list_[i].is_capture()) {
-                move_list_[i].save_score(engine_.mvv_lva[mailbox_[move_list_[i].from()] % 6][mailbox_[move_list_[i].to()] % 6]);
-            }
-        }
-    {
 }
 
 void Board::sort_moves(uint32_t offset, uint32_t num) {
@@ -630,7 +619,7 @@ int Board::evaluate() {
                             int new_rank = rank + sign * up[j];
                             int new_file = file + sides[i];
 
-                            if (new_rank < 0 || new_rank > 8 || new_file < 0 || new_file > 8) continue;
+                            if (new_rank < 0 || new_rank >= 8 || new_file < 0 || new_file >= 8) continue;
 
                             int new_sq = new_rank * 8 + new_file;
 
@@ -648,9 +637,10 @@ int Board::evaluate() {
 
             val += engine_.piece_value_arr[i];
 
-            val += sign * engine_.PST[pst_idx][black ? 63 - sq : sq];
+            if (pst_idx < 5)
+                val += sign * engine_.PST[pst_idx][black ? 63 - sq : sq];
         }
     }
 
-    return val;
+    return side_to_move_ == Color::White ? val : -val;
 }

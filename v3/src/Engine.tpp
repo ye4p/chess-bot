@@ -229,7 +229,7 @@ uint32_t Board::generate_moves(uint32_t count) {
                 if (
                     ((
                     engine_.pawn_push_[static_cast<uint8_t>(side_to_move)][from] |
-                    engine_.pawn_push_[static_cast<uint8_t>(side_to_move)][from]
+                    engine_.pawn_double_push_[static_cast<uint8_t>(side_to_move)][from]
                     ) & occupancies_all_) == 0
                 ) {
                     move_list_[count] = Move(from, to, MoveStatus::DoublePush);
@@ -884,9 +884,9 @@ Move Board::root_search(uint8_t depth) {
 
     uint32_t num = generate_moves<side_to_move>(offset);
 
-    constexpr int best = INF;
-    constexpr int alpha = -INF;
-    constexpr int beta = INF;
+    int best = -INF;
+    int alpha = -INF;
+    int beta = INF;
 
     Move best_move = move_list_[offset];
 
@@ -944,6 +944,7 @@ int Board::search(uint8_t depth, int alpha, int beta) {
     }
 
     if (!depth) {
+        // return evaluate();
         return quiescence<side_to_move>(alpha, beta, 8); // 8 because it is enough.
     }
 
@@ -951,10 +952,10 @@ int Board::search(uint8_t depth, int alpha, int beta) {
 
     uint32_t num = generate_moves<side_to_move>(offset);
 
-    if (!num)
+    if (num == offset)
         return is_square_attacked<side_to_move>(occupancies_all_, get_lsb(bbs_[side_to_move == Color::White ? 5 : 11])) ? -MATE_SCORE + ply_counter_ : 0;
 
-    score_moves(offset, num, best_move);
+    score_moves<true>(offset, num, best_move);
     sort_moves(offset, num);
 
     for (uint32_t i = offset; i < num; ++i) {
@@ -998,6 +999,8 @@ template <Color side_to_move>
 int Board::quiescence(int alpha, int beta, uint8_t depth) {
     constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
 
+    if (!depth) return evaluate();
+
     const bool in_check = is_square_attacked<side_to_move>(occupancies_all_, get_lsb(bbs_[side_to_move == Color::White ? 5 : 11]));
 
     int best = -INF;
@@ -1021,7 +1024,7 @@ int Board::quiescence(int alpha, int beta, uint8_t depth) {
     if (in_check && num == offset)
         return -MATE_SCORE + ply_counter_;
 
-    score_moves(offset, num);
+    score_moves<false>(offset, num);
     sort_moves(offset, num);
 
     for (uint32_t i = offset; i < num; ++i) {
@@ -1045,4 +1048,25 @@ int Board::quiescence(int alpha, int beta, uint8_t depth) {
     return best;
 }
 
+template <bool has_tt_move>
+void Board::score_moves(uint32_t offset, uint32_t num, const Move& tt_move) {
+    for (uint32_t i = offset; i < num; ++i) {
+        Move& move = move_list_[i];
 
+        if constexpr (has_tt_move) {
+            if (move == tt_move) {
+                move.save_score(255);
+                continue;
+            }
+        }
+
+        if (move.status() == static_cast<uint8_t>(MoveStatus::QueenPromotion) ||
+            move.status() == static_cast<uint8_t>(MoveStatus::QueenPromotionCapture)) {
+            move.save_score(200);
+        } else if (move.is_capture()) {
+            const int attacker = mailbox_[move.from()] % 6;
+            const int victim = move.is_en_passant() ? 0 : mailbox_[move.to()] % 6;
+            move.save_score(engine_.mvv_lva[attacker][victim]);
+        }
+    }
+}

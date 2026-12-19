@@ -94,7 +94,6 @@ public:
     bool is_en_passant() const;
     bool is_castling() const;
     bool is_capture() const;
-
 private:
     uint64_t data_;
 };
@@ -465,12 +464,12 @@ public:
     void set_FEN(std::string fen);
 
     void launch_perft(uint16_t depth);
+    void launch_search(uint16_t depth);
 
     // TT
     void init_zobrist();
     TTEntry* probeTT(uint64_t key);
     void storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move best_move);
-    
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -683,7 +682,7 @@ enum class GameStage : uint8_t {
 
 class Board {
 public:
-    constexpr Board(Engine& parent) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent) {
+    constexpr Board(Engine& parent) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent), key_(0ULL) {
         bbs_.fill(0ULL);
         mailbox_.fill(-1);
 
@@ -765,7 +764,9 @@ public:
         occupancies_all_ &= mask;
     }
 
+    template <bool has_tt_move>
     void score_moves(uint32_t offset, uint32_t num, const Move& tt_move = Move());
+
     void sort_moves(uint32_t offset, uint32_t num);
     int evaluate();
 
@@ -792,7 +793,7 @@ private:
 
     Color side_to_move_;
 
-    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_;
+    std::array<Move, MAX_MOVES * MAX_DEPTH> move_list_{};
 
     std::array<uint64_t, 64> pin_ray_{};
 
