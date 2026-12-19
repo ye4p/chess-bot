@@ -12,10 +12,12 @@
 #include <memory>
 #include <chrono>
 #include <random>
+#include <atomic>
 
 
 constexpr int MATE_SCORE = 29'000;
 constexpr int MATE_THRESHOLD = 29'000;
+constexpr uint8_t MAX_PLY = ~0;
 
 class Board;
 
@@ -110,6 +112,13 @@ struct TTEntry {
     int score = 0;
     int16_t depth = -1;
     TTFlag flag = TTFlag::Exact;
+};
+
+struct TTEntry2 {
+    MoveFlat best_move = MoveFlat(); // 2 bytes
+    uint16_t score = 0; // 2 bytes
+    int16_t depth = -1; // 2 bytes
+    TTFlag flag = TTFlag::Exact; // 1 byte;
 };
 
 //
@@ -641,6 +650,9 @@ private:
          -20, -10, -10, -5, -5, -10, -10, -20}
     };
 
+    // Multithreading stuff.
+    std::atomic<bool> stop_search_{false};
+
 };
 
 
@@ -768,7 +780,12 @@ public:
     void score_moves(uint32_t offset, uint32_t num, const Move& tt_move = Move());
 
     void sort_moves(uint32_t offset, uint32_t num);
+
+    template <Color side_to_move>
     int evaluate();
+
+    template <Color side_to_move>
+    int eval_side();
 
 private:
     // a1 = 0, h8 - 63;

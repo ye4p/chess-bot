@@ -895,6 +895,7 @@ Move Board::root_search(uint8_t depth) {
         ++ply_counter_;
 
         int score = -search<enemy>(depth - 1, -beta, -alpha);
+        std::cout << "searching move " << move_to_code(move_list_[i]) << " with its score: " << score << '\n';
 
         undo_move<side_to_move>(move_list_[i]);
         --ply_counter_;
@@ -999,14 +1000,14 @@ template <Color side_to_move>
 int Board::quiescence(int alpha, int beta, uint8_t depth) {
     constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
 
-    if (!depth) return evaluate();
+    if (ply_counter_ >= MAX_PLY) return evaluate<side_to_move>();
 
     const bool in_check = is_square_attacked<side_to_move>(occupancies_all_, get_lsb(bbs_[side_to_move == Color::White ? 5 : 11]));
 
     int best = -INF;
 
     if (!in_check) {
-        int stand_pat = evaluate();
+        int stand_pat = evaluate<side_to_move>();
 
         best = stand_pat;
 
@@ -1069,4 +1070,91 @@ void Board::score_moves(uint32_t offset, uint32_t num, const Move& tt_move) {
             move.save_score(engine_.mvv_lva[attacker][victim]);
         }
     }
+}
+
+template <Color side_to_move>
+int Board::evaluate() {
+    int val = eval_side<Color::White>() + eval_side<Color::Black>();
+
+    if constexpr (side_to_move == Color::White)
+        return val;
+    else
+        return -val;
+}
+
+template <Color side_to_move>
+int Board::eval_side() {
+    const auto [ start_idx, end_idx ] = [] -> std::pair<uint8_t, uint8_t> {
+        if constexpr (side_to_move == Color::White)
+            return {0, 6};
+        else
+            return {6, 12};
+    }();
+    int val = 0;
+
+    constexpr bool black = side_to_move == Color::Black;
+    constexpr int sign = black ? -1 : 1;
+
+    constexpr std::array<int, 3> sides = {-1, 0, 1};
+    constexpr std::array<int, 2> up = {1, 2};
+
+    for (size_t i = start_idx; i < end_idx; ++i) {
+        uint64_t bb = bbs_[i];
+
+        const uint8_t piece_num = i % 6;
+
+        if (!piece_num)
+            val += -sign * 20 * std::popcount(bbs_[i] & (bbs_[i] << 8));
+
+        uint8_t sq;
+        while (bb) {
+            sq = pop_lsb(bb);
+
+            switch (piece_num) {
+                case 1:
+                    val += sign * 4 * std::popcount(engine_.knight_masks_[sq] & ~occupancies_[side_to_move]);
+                    break;
+                case 2:
+                    val += sign * 3 * std::popcount(engine_.get_bishop_attacks(sq, occupancies_all_) & ~occupancies_[side_to_move]);
+                    break;
+                case 3:
+                    val += sign * 2 * std::popcount(engine_.get_rook_attacks(sq, occupancies_all_) & ~occupancies_[side_to_move]);
+                    break;
+                case 4:
+                    val += sign * std::popcount((engine_.get_bishop_attacks(sq, occupancies_all_) | engine_.get_rook_attacks(sq, occupancies_all_)) & ~occupancies_[side_to_move]);
+                    break;
+                case 5:
+                    // evaluate king safety
+                    int rank = sq / 8;
+                    int file = sq % 8;
+
+                    for (size_t side = 0; side < sides.size(); ++side) {
+                        for (size_t j = 0; j < up.size(); ++j) {
+                            int new_rank = rank + sign * up[j];
+                            int new_file = file + sides[side];
+
+                            if (new_rank < 0 || new_rank >= 8 || new_file < 0 || new_file >= 8) continue;
+
+                            int new_sq = new_rank * 8 + new_file;
+
+                            // Encourage presence of friendly pawns before king
+                            if (bbs_[black ? 6 : 0] & (1ULL << new_sq))
+                                val += sign * 4 * (3 - up[j]); // * static_cast<int>(stage);
+
+                            // Discourage presence of enemy pawns before king
+                            if (bbs_[black ? 0 : 6] & (1ULL << new_sq))
+                                val += -sign * 4 * (3 - up[j]);
+                        }
+                    }
+                    break;
+            }
+
+            val += engine_.piece_value_arr[i];
+
+            if (piece_num < 5)
+               val += sign * engine_.PST[piece_num][black ? 63 - sq : sq];
+        }
+    }
+
+    return val;
 }

@@ -20,12 +20,27 @@ int main() {
     // WAC best move testing.
  
     // e->set_FEN("2rr3k/pp3pp1/1nnqbN1p/3pN3/2pP4/2P3Q1/PPB4P/R4RK1 w - - ");
-    // Qg6 
+    // Qg6
 
-    e->set_FEN("8/7p/5k2/5p2/p1p2P2/Pr1pPK2/1P1R3P/8 b - - 0 1");
-    
+    // e->set_FEN("8/7p/5k2/5p2/p1p2P2/Pr1pPK2/1P1R3P/8 b - - 0 1");
+    // Rxb2 - not achieved
 
-    e->launch_search(6);
+    // e->set_FEN("5rk1/1ppb3p/p1pb4/6q1/3P1p1r/2P1R2P/PP1BQ1P1/5RKN w - -");
+    // e3g3
+
+    // e->set_FEN("r1bq2rk/pp3pbp/2p1p1pQ/7P/3P4/2PB1N2/PP3PPR/2KR4 w - -");
+    // h6h7
+ 
+    // e->set_FEN("5k2/6pp/p1qN4/1p1p4/3P4/2PKP2Q/PP3r2/3R4 b - -");
+    // c6c4
+
+    e->set_FEN("7k/p7/1R5K/6r1/6p1/6P1/8/8 w - -");
+    // b6b7
+
+    e->set_FEN("rnbqkb1r/pppp1ppp/8/4P3/6n1/7P/PPPNPPP1/R1BQKBNR b KQkq -");
+    // g4e3
+
+    e->launch_search(5);
 
     return 0;
 }
