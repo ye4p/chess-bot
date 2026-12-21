@@ -925,10 +925,10 @@ int Board::search(uint8_t depth, int alpha, int beta) {
 
     int orig_alpha = alpha;
 
-    TTEntry* entry = engine_.probeTT(key_);
+    std::optional<TTEntry> entry = engine_.probeTT(key_);
 
     if (entry) {
-        best_move = entry->best_move;
+        best_move = Move(entry->move);
 
         if (entry->depth >= depth) {
             int score = score_from_TT(entry->score, ply_counter_);
@@ -974,7 +974,7 @@ int Board::search(uint8_t depth, int alpha, int beta) {
         }
 
         if (score >= beta) {
-            engine_.storeTT(key_, depth, score_to_TT(best, ply_counter_), TTFlag::LowerBound, best_move);
+            engine_.storeTT(key_, score_to_TT(best, ply_counter_), best_move.get_from_to(), static_cast<int8_t>(depth), TTFlag::LowerBound);
             return best;
         }
 
@@ -991,7 +991,7 @@ int Board::search(uint8_t depth, int alpha, int beta) {
     else
         flag = TTFlag::Exact;
 
-    engine_.storeTT(key_, depth, score_to_TT(best, ply_counter_), flag, best_move);
+    engine_.storeTT(key_, score_to_TT(best, ply_counter_), best_move.get_from_to(), static_cast<int8_t>(depth), flag);
 
     return best;
 }

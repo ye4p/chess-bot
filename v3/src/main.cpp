@@ -1,6 +1,23 @@
 #include "../include/Engine.h"
 #include <iostream>
 
+static_assert(
+    std::atomic<uint64_t>::is_always_lock_free,
+    "64-bit atomics must be lock-free"
+);
+static_assert(sizeof(TTEntry) == 16);
+static_assert(alignof(TTEntry) == 16);
+static_assert(std::is_trivially_copyable_v<TTEntry>);
+static_assert(
+    std::atomic<TTEntry>::is_always_lock_free,
+    "128-bit TTEntry must be lock-free"
+);
+
+static_assert(
+    std::atomic<u128>::is_always_lock_free,
+    "128-bit atomics must be lock-free"
+);
+
 int main() {
     auto e = std::make_unique<Engine>();
     // default position

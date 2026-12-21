@@ -18,6 +18,8 @@ Move::Move(uint8_t from, uint8_t to, MoveStatus status)
         (static_cast<uint8_t>(status) << 12)
         ) {}
 
+Move::Move(uint16_t from_to) : data_(from_to) {}
+
 void Move::save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock) {
     data_ |= (castling_rights << 16) |
         ((captured_piece & 0xFF) << 24) |
@@ -30,7 +32,7 @@ void Move::save_score(uint8_t score) {
 }
 
 bool Move::operator==(const Move& other) {
-    return data_ == other.data_;
+    return (data_ & 0xFFFF) == (other.data_ & 0xFFFF);
 }
 
 uint64_t Move::get_data() const {
@@ -72,6 +74,10 @@ uint8_t Move::get_half_move_clock() const {
 
 uint8_t Move::get_score() const {
     return data_ >> 56;
+}
+
+uint16_t Move::get_from_to() const {
+    return data_ & 0xFFFF;
 }
 
 bool Move::is_promotion() const {
@@ -519,22 +525,23 @@ void Engine::init_zobrist() {
     side_key_ = rng();
 }
 
-TTEntry* Engine::probeTT(uint64_t key) {
-    TTEntry& entry = TT_[key & (TT_SIZE - 1)];
+std::optional<TTEntry> Engine::probeTT(uint64_t key) {
+    TTEntry entry = TT_[key & (TT_SIZE - 1)].load(std::memory_order_relaxed);
 
     if (entry.depth >= 0 && entry.key == key)
-        return &entry;
+        return entry;
 
-    return nullptr;
+    return std::nullopt;
 }
 
-void Engine::storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move best_move) {
-    TTEntry& entry = TT_[key & (TT_SIZE - 1)];
+void Engine::storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag) {
+    TTEntry entry = TT_[key & (TT_SIZE - 1)].load(std::memory_order_relaxed);
 
     if (entry.key != key || depth >= entry.depth || entry.depth < 0) {
-        entry = {
-            best_move, key, score, depth, flag
-        };
+        TT_[key & (TT_SIZE - 1)].store(
+            { key, score, from_to, depth, flag },
+            std::memory_order_relaxed
+        );
     }
 }
 

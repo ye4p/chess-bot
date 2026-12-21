@@ -13,6 +13,9 @@
 #include <chrono>
 #include <random>
 #include <atomic>
+#include <optional>
+
+using u128 = __uint128_t;
 
 
 constexpr int MATE_SCORE = 29'000;
@@ -73,6 +76,7 @@ public:
 
     Move();
     Move(uint8_t from, uint8_t to, MoveStatus status);
+    Move(uint16_t from_to);
 
     void save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock);
     void save_score(uint8_t score);
@@ -91,6 +95,7 @@ public:
     uint8_t get_ply_counter() const;
     uint8_t get_half_move_clock() const;
     uint8_t get_score() const;
+    uint16_t get_from_to() const;
 
     bool is_promotion() const;
     bool is_en_passant() const;
@@ -106,20 +111,33 @@ enum class TTFlag : uint8_t {
     UpperBound,
 };
 
-struct TTEntry {
-    Move best_move = Move();
-    uint64_t key = 0ULL;
-    int score = 0;
-    int16_t depth = -1;
-    TTFlag flag = TTFlag::Exact;
+struct alignas(16) TTEntry {
+    uint64_t key = 0ull; // 8 bytes
+    int score = 0;  // 4 bytes
+    uint16_t move = 0; // 2 bytes
+    int8_t depth = -1; // 1 byte
+    TTFlag flag = TTFlag::Exact; // 1 byte
 };
 
-struct TTEntry2 {
-    MoveFlat best_move = MoveFlat(); // 2 bytes
-    uint16_t score = 0; // 2 bytes
-    int16_t depth = -1; // 2 bytes
-    TTFlag flag = TTFlag::Exact; // 1 byte;
-};
+// struct alignas(16) TTEntry {
+//     Move best_move = Move();
+//     uint64_t key = 0ULL;
+//     int score = 0;
+//     int16_t depth = -1;
+//     TTFlag flag = TTFlag::Exact;
+// };
+
+// struct TTEntry2 {
+//     // Move - 12 bits
+//     // flag - 2 bits
+//     // depth - 7 bits
+//     // score - 
+//     // key -
+//     //MoveFlat best_move = MoveFlat(); // 2 bytes
+//     uint16_t score = 0; // 2 bytes
+//     int16_t depth = -1; // 2 bytes
+//     TTFlag flag = TTFlag::Exact; // 1 byte;
+// };
 
 //
 //  Helpers
@@ -477,8 +495,8 @@ public:
 
     // TT
     void init_zobrist();
-    TTEntry* probeTT(uint64_t key);
-    void storeTT(uint64_t key, int16_t depth, int score, TTFlag flag, Move best_move);
+    std::optional<TTEntry> probeTT(uint64_t key);
+    void storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag);
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -581,7 +599,7 @@ private:
     uint64_t en_passant_keys_[8];
     uint64_t side_key_;
 
-    std::array<TTEntry, TT_SIZE> TT_{};
+    std::array<std::atomic<TTEntry>, TT_SIZE> TT_{};
 
     const int8_t mvv_lva[6][6]= {
 //  victim: P    N    B    R    Q    K
