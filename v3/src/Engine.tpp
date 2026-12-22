@@ -1158,3 +1158,18 @@ int Board::eval_side() {
 
     return val;
 }
+
+template <Color side_to_move, SearchType st>
+void Board::run() {
+    while (true) {
+        engine_.search_requested_.wait(true);
+
+        // Now we do the search
+        root_search<side_to_move, st>();
+    }
+}
+
+template<Color side_to_move, SearchType st>
+void Board::main_run() {
+
+}

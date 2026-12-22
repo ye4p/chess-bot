@@ -12,8 +12,12 @@
 #include <memory>
 #include <chrono>
 #include <random>
+
 #include <atomic>
 #include <optional>
+#include <thread>
+#include <typetraits>
+#include <condition_variable>
 
 using u128 = __uint128_t;
 
@@ -21,6 +25,12 @@ using u128 = __uint128_t;
 constexpr int MATE_SCORE = 29'000;
 constexpr int MATE_THRESHOLD = 29'000;
 constexpr uint8_t MAX_PLY = ~0;
+
+
+enum class SearchType : uint8_t {
+    Time,
+    Depth,
+}
 
 class Board;
 
@@ -498,6 +508,8 @@ public:
     std::optional<TTEntry> probeTT(uint64_t key);
     void storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag);
 
+    Move startLazySMP();
+
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
         10415965774840320ULL, 289360158742577153ULL,
@@ -670,6 +682,7 @@ private:
 
     // Multithreading stuff.
     std::atomic<bool> stop_search_{false};
+    std::atomic<bool> search_requested_{false};
 
 };
 
@@ -720,6 +733,8 @@ public:
         // initTT();
         // historyCount = 0;
     }
+
+    // constexpr Board(const Board& other) = default;
 
     void set_bit(uint64_t& bb, uint8_t sq);
     void clear_bit(uint64_t& bb, uint8_t sq);
@@ -805,6 +820,11 @@ public:
     template <Color side_to_move>
     int eval_side();
 
+    template <Color side_to_move>
+    void run();
+
+    template<Color side_to_move, SearchType st>
+    void Board::main_run();
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;

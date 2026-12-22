@@ -526,7 +526,8 @@ void Engine::init_zobrist() {
 }
 
 std::optional<TTEntry> Engine::probeTT(uint64_t key) {
-    TTEntry entry = TT_[key & (TT_SIZE - 1)].load(std::memory_order_relaxed);
+    constexpr uint64_t mask = TT_SIZE - 1;
+    TTEntry entry = TT_[key & mask].load(std::memory_order_relaxed);
 
     if (entry.depth >= 0 && entry.key == key)
         return entry;
@@ -535,15 +536,29 @@ std::optional<TTEntry> Engine::probeTT(uint64_t key) {
 }
 
 void Engine::storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag) {
-    TTEntry entry = TT_[key & (TT_SIZE - 1)].load(std::memory_order_relaxed);
+    constexpr uint64_t mask = TT_SIZE - 1;
+    TTEntry entry = TT_[key & mask].load(std::memory_order_relaxed);
 
     if (entry.key != key || depth >= entry.depth || entry.depth < 0) {
-        TT_[key & (TT_SIZE - 1)].store(
+        TT_[key & mask].store(
             { key, score, from_to, depth, flag },
             std::memory_order_relaxed
         );
     }
 }
+
+Move Engine::startLazySMP() {
+    stop_search_.store(false, std::memory_order_relaxed);
+
+    const SearchType st = SearchType::Depth;
+
+    auto run_search = [board = *main_board_]() mutable {
+        main_board_->get_side_to_move() == Color::White ? board.run<Color::White>() : board.run<Color::Black>();
+    };
+
+    return Move();
+}
+
 
 int Board::score_to_TT(int score, uint8_t ply) {
     if (score >= MATE_THRESHOLD)

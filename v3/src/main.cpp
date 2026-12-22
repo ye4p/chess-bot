@@ -18,6 +18,8 @@ static_assert(
     "128-bit atomics must be lock-free"
 );
 
+static_assert(std::is_trivially_copyable_v<Board>, "Board must be trivially copyable");
+
 int main() {
     auto e = std::make_unique<Engine>();
     // default position
