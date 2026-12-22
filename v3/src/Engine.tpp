@@ -1173,3 +1173,25 @@ template<Color side_to_move, SearchType st>
 void Board::main_run() {
 
 }
+
+Move Board::search_all(int8_t depth) {
+    // threads_ holds number of
+}
+
+template <SearchType st>
+Move Engine::start_lazy_SMP() {
+    stop_search_.store(false, std::memory_order_relaxed);
+
+
+    auto run_search = [board = *main_board_]() mutable {
+        main_board_->get_side_to_move() == Color::White ? board.run<Color::White>() : board.run<Color::Black>();
+    };
+
+    for (int8_t i = 1; i < 127; ++i) {
+        if (!stop_search_.load(std::memory_order_relaxed)) {
+            search_all(i);
+        }
+    }
+
+    return Move();
+}

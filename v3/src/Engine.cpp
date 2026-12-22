@@ -100,6 +100,23 @@ bool Move::is_capture() const {
 //  Board
 //
 
+void Board::operator=(const Board& other) {
+    bbs_ = other.bbs_;
+    occupancies_ = other.occupancies_;
+    occupancies_all_ = other.occupancies_all_;
+    mailbox_ = other.mailbox_;
+    castling_rights_ = other.castling_rights_;
+    en_passant_square_ = other.en_passant_square_;
+
+    ply_counter_ = other.ply_counter_;  // Might not have to actually check it, might just always be 0
+    half_move_clock_ = other.half_move_clock_;
+    side_to_move_ = other.side_to_move_;
+
+    // move list is not set cause it is not necessary. Engine is set during construction
+
+    key_ = other.key_;
+}
+
 void Board::set_bit(uint64_t& bb, uint8_t sq) {
     bb |= 1ULL << sq;
 }
@@ -319,6 +336,62 @@ std::string Board::move_to_code(Move m)
         }
     }
     return s;
+}
+
+Move Board::codeToMove(std::string s) {
+    int s1 = s[0] - 'a';
+    int s2 = s[1] - '0';
+    int e1 = s[2] - 'a';
+    int e2 = s[3] - '0';
+    int squareStart = (s2 - 1) * 8 + s1;
+    int squareEnd = (e2 - 1) * 8 + e1;
+    int status = 0b0000;
+    if ((mailbox[squareEnd] > 5) && !sideToMove)
+    {
+        status |= 0b0100;
+    }
+    else if ((mailbox[squareEnd] > -1) && (mailbox[squareEnd] < 6) && sideToMove)
+    {
+        status |= 0b0100;
+    }
+    if ((mailbox[squareStart] % 6) == 5 && std::abs(squareEnd - squareStart) == 2)
+    {
+        status = (squareEnd > squareStart) ? 0b0010 : 0b0011;
+    }
+    if (squareEnd == enPassantSquare && ((mailbox[squareStart] % 6) == 0))
+    {
+        status = 0b0101;
+    }
+    else if (((mailbox[squareStart] % 6) == 0) && (std::abs(squareEnd - squareStart) == 16))
+    {
+        status = 0b0001;
+    }
+    else if (s.length() > 4)
+    {
+        char promotion = s[4];
+        if (mailbox[squareEnd] != -1)
+        {
+            status |= 0b0100;
+        }
+        if (promotion == 'q')
+        {
+            status |= 0b1011;
+        }
+        else if (promotion == 'r')
+        {
+            status |= 0b1010;
+        }
+        else if (promotion == 'b')
+        {
+            status |= 0b1001;
+        }
+        else
+        {
+            status |= 0b1000;
+        }
+
+    }
+    return Move(squareStart, squareEnd, static_cast<MoveStatus>(status));
 }
 
 uint8_t Board::get_castling_rights() const {
@@ -547,17 +620,6 @@ void Engine::storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TT
     }
 }
 
-Move Engine::startLazySMP() {
-    stop_search_.store(false, std::memory_order_relaxed);
-
-    const SearchType st = SearchType::Depth;
-
-    auto run_search = [board = *main_board_]() mutable {
-        main_board_->get_side_to_move() == Color::White ? board.run<Color::White>() : board.run<Color::Black>();
-    };
-
-    return Move();
-}
 
 
 int Board::score_to_TT(int score, uint8_t ply) {
@@ -586,3 +648,257 @@ void Board::sort_moves(uint32_t offset, uint32_t num) {
     });
 }
 
+void Board::uci_loop()
+{
+    std::string line, token;
+
+    while (std::getline(std::cin, line))
+    {
+        std::istringstream iss(line);
+        iss >> token;
+
+        if (token == "uci")
+        {
+            std::cout << "id name chess_engine\n";
+            std::cout << "id author ye4p\n";
+
+            std::cout << "option name Hash type spin default 16 min 1 max 4096\n";
+            std::cout << "option name Threads type spin default 12 min 1 max 64\n";
+            std::cout << "option name Move Overhead type spin default 100 min 0 max 5000\n";
+            std::cout << "option name SyzygyPath type string default \n";
+
+            std::cout << "uciok" << std::endl;
+        }
+        else if (token == "isready")
+        {
+            std::cout << "readyok" << "\n";
+        }
+        else if (token == "position")
+        {
+            parse_position(iss);
+        }
+        else if (token == "go")
+        {
+            parse_go(iss);
+        }
+        else if (token == "ucinewgame")
+        {
+            clean();
+        }
+        else if (token == "stop")
+        {
+            // timeUp = true;
+            stop_search_.store(false, std::memory_order_relaxed);
+            search_requested_.store(false, std::memory_order_relaxed);
+        }
+        else if (token.starts_with("setoption"))
+        {
+            // if (token.find("Hash") != std::string::npos)
+            // {
+            //     size_t pos = input.find("value");
+
+            //     if (pos != std::string::npos)
+            //         hashSize = std::stoi(input.substr(pos + 6));
+            // }
+
+            // else if (input.find("Threads") != string::npos)
+            // {
+            //     size_t pos = input.find("value");
+
+            //     if (pos != std::string::npos)
+            //         threads = std::stoi(input.substr(pos + 6));
+            // }
+
+            // else if (input.find("Move Overhead") != std::string::npos)
+            // {
+            //     size_t pos = input.find("value");
+
+            //     if (pos != std::string::npos)
+            //         moveOverhead = std::stoi(input.substr(pos + 6));
+            // }
+        }
+        else if (token == "quit")
+        {
+            break;
+        }
+    }
+}
+
+void Board::parse_position(std::istream &iss)
+{
+    std::string token;
+    iss >> token;
+    if (token == "startpos")
+    {
+        pos(1);
+    }
+    else if (token == "fen")
+    {
+        std::string fen, part;
+        for (int i = 0; i < 6 && iss >> part; i++)
+        {
+            fen += part + " ";
+        }
+        set_FEN(fen);
+    }
+    else if (token == "0" || token == "1" || token == "2" || token == "3" || token == "4" || token == "5" || token == "6")
+    {
+        int n = std::stoi(token);
+        pos(n);
+    }
+    std::string m;
+    iss >> m;
+    if (m == "moves")
+        parse_moves(iss);
+}
+
+void Board::parse_moves(std::istream &iss)
+{
+    std::string move;
+    while (iss >> move) {
+        Move m = code_to_move(move);
+        make_move(m);
+    }
+}
+
+void Board::parse_go(std::istream &iss)
+{
+    std::string token;
+
+    while (iss >> token)
+    {
+        if (token == "depth")
+        {
+            int engine_.depth_;
+            engine_.time_limit_ms_ = 999'999;
+            Move best_move = start_lazy_SMP<SearchType::Depth>();
+            std::cout << "bestmove " << move_to_code(bestMove) << "\n";
+        }
+        else if (token == "movetime")
+        {
+            iss >> engine_.time_limit_ms_;
+            start_game();
+        }
+        else if (token == "perft")
+        {
+            int8_t depth;
+            iss >> depth;
+            auto start = std::chrono::steady_clock::now();
+            uint64_t nodes = perft_divide(depth);
+            auto end = std::chrono::steady_clock::now();
+
+            std::chrono::duration<double> time = end - start;
+            double seconds = time.count();
+
+            std::cout << "Total nodes: " << nodes << "\n";
+            std::cout << "It took " << seconds << "\n";
+            std::cout << "NPS: " << (nodes / seconds) << "\n";
+        }
+        else if (token == "wtime")
+        {
+            parse_time(iss);
+        }
+    }
+}
+
+void Board::parse_time(std::istream &iss)
+{
+    // std::vector<std::string> vec;
+    // std::string temp;
+    // while (iss >> temp)
+    // {
+    //     vec.push_back(temp);
+    // }
+    // int fullTimeWhite = std::stoi(vec[0]);
+    // int fullTimeBlack = std::stoi(vec[2]);
+    // int incTimeWhite = std::stoi(vec[4]);
+    // int incTimeBlack = std::stoi(vec[6]);
+    // int myTime = sideToMove ? fullTimeBlack : fullTimeWhite;
+    // int myInc = sideToMove ? incTimeBlack : incTimeWhite;
+    // timeLimitMs = (myTime / 20) + (myInc / 2);
+    timeLimitMs = 5000;
+    start_game();
+}
+
+void Board::start_game()
+{
+    timeUp = false;
+    nodes = 0;
+    startClock = std::chrono::steady_clock::now();
+    Move bestMove = moveList[0];
+    for (int d = 1; d < 999; d++)
+    {
+        Move cand = root_search(d);
+        if (!timeUp)
+        {
+            bestMove = cand;
+        }
+        else
+        {
+            break;
+        }
+    }
+    std::cout << "bestmove " << moveToCode(bestMove) << "\n";
+}
+
+
+void Board::startpos()
+{
+    set_FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+}
+
+void Board::pos(int position) {
+    switch (position)
+    {
+    case (1):
+        startpos();
+        break;
+    case (2):
+        set_FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+        break;
+    case (3):
+        set_FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 ");
+        break;
+    case (4):
+        set_FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8  ");
+        break;
+    case (5):
+        set_FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8  ");
+        break;
+    case (6):
+        set_FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10 ");
+        break;
+    }
+}
+
+
+void Board::clean() {
+
+}
+
+
+Worker::Worker(Engine& engine) : board(std::make_unique<Board>(engine)) {
+    thread = std::thread(board->run(), board);
+}
+
+ThreadPool::ThreadPool(std::size_t count, Engine& engine) {
+    workers_.reserve(count);
+
+    for (size_t i = 0; i < count; ++i) {
+        workers_.emplace_back(std::make_unique<Worker>(engine));
+    }
+
+    std::cout << "Launched " << count << " extra threads\n";
+}
+
+void ThreadPool::set_board(const Board& main_board) {
+    for (size_t i = 0; i < workers_.size(); ++i) {
+        *workers_[i].board = main.board;
+    }
+}
+
+void ThreadPool::clean_boards() {
+    for (size_t i = 0; i < workers_.size(); ++i) {
+        workers_[i].board->clean();
+    }
+}

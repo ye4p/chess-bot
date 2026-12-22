@@ -16,7 +16,7 @@
 #include <atomic>
 #include <optional>
 #include <thread>
-#include <typetraits>
+#include <type_traits>
 #include <condition_variable>
 
 using u128 = __uint128_t;
@@ -30,7 +30,7 @@ constexpr uint8_t MAX_PLY = ~0;
 enum class SearchType : uint8_t {
     Time,
     Depth,
-}
+};
 
 class Board;
 
@@ -180,13 +180,34 @@ inline void display_bb(uint64_t bb) {
 
 
 //
+//  Thread pool
+//
+
+struct Worker {
+    std::unique_ptr<Board> board;
+    std::thread thread;
+
+    explicit Worker(Engine& engine);
+};
+
+class ThreadPool {
+public:
+    explicit ThreadPool(std::size_t count, Engine& engine);
+    void set_board(const Board& main_board);
+    void clean_boards();
+private:
+    std::vector<std::unique_ptr<Worker>> workers_;
+};
+
+
+//
 //  Engine
 //
 
 
 class Engine {
 public:
-    Engine() : main_board_(std::make_unique<Board>(*this)) {
+    Engine() : main_board_(std::make_unique<Board>(*this)), threads_(std::thread::hardware_concurrency(), pool_(threads_ - 1) {
         generate_king_moves();
         generate_pawn_moves();
         generate_knight_moves();
@@ -508,7 +529,8 @@ public:
     std::optional<TTEntry> probeTT(uint64_t key);
     void storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag);
 
-    Move startLazySMP();
+    template <SearchType st>
+    Move start_lazy_SMP();
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -684,6 +706,12 @@ private:
     std::atomic<bool> stop_search_{false};
     std::atomic<bool> search_requested_{false};
 
+    int time_limit_ms_{};
+    int8_t depth_{};
+    unsigned int threads_;
+
+    ThreadPool pool_;
+
 };
 
 
@@ -734,7 +762,7 @@ public:
         // historyCount = 0;
     }
 
-    // constexpr Board(const Board& other) = default;
+    void operator=(const Board& other); // don't need to chain them
 
     void set_bit(uint64_t& bb, uint8_t sq);
     void clear_bit(uint64_t& bb, uint8_t sq);
@@ -764,6 +792,7 @@ public:
     void set_FEN(std::string s);
     int code_to_index(std::string code);
     std::string move_to_code(Move m);
+    Move codeToMove(std::string s);
 
     template<Color side_to_move>
     uint64_t perft_divide(uint8_t depth);
@@ -825,6 +854,8 @@ public:
 
     template<Color side_to_move, SearchType st>
     void Board::main_run();
+
+    void clean();
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;
@@ -858,6 +889,5 @@ private:
 };
 
 
-
-
 #include "../src/Engine.tpp"
+
