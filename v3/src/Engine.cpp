@@ -338,7 +338,7 @@ std::string Board::move_to_code(Move m)
     return s;
 }
 
-Move Board::codeToMove(std::string s) {
+Move Board::code_to_move(std::string s) {
     int s1 = s[0] - 'a';
     int s2 = s[1] - '0';
     int e1 = s[2] - 'a';
@@ -346,30 +346,30 @@ Move Board::codeToMove(std::string s) {
     int squareStart = (s2 - 1) * 8 + s1;
     int squareEnd = (e2 - 1) * 8 + e1;
     int status = 0b0000;
-    if ((mailbox[squareEnd] > 5) && !sideToMove)
+    if ((mailbox_[squareEnd] > 5) && !static_cast<bool>(side_to_move_))
     {
         status |= 0b0100;
     }
-    else if ((mailbox[squareEnd] > -1) && (mailbox[squareEnd] < 6) && sideToMove)
+    else if ((mailbox_[squareEnd] > -1) && (mailbox_[squareEnd] < 6) && sideToMove)
     {
         status |= 0b0100;
     }
-    if ((mailbox[squareStart] % 6) == 5 && std::abs(squareEnd - squareStart) == 2)
+    if ((mailbox_[squareStart] % 6) == 5 && std::abs(squareEnd - squareStart) == 2)
     {
         status = (squareEnd > squareStart) ? 0b0010 : 0b0011;
     }
-    if (squareEnd == enPassantSquare && ((mailbox[squareStart] % 6) == 0))
+    if (squareEnd == en_passant_square_ && ((mailbox_[squareStart] % 6) == 0))
     {
         status = 0b0101;
     }
-    else if (((mailbox[squareStart] % 6) == 0) && (std::abs(squareEnd - squareStart) == 16))
+    else if (((mailbox_[squareStart] % 6) == 0) && (std::abs(squareEnd - squareStart) == 16))
     {
         status = 0b0001;
     }
     else if (s.length() > 4)
     {
         char promotion = s[4];
-        if (mailbox[squareEnd] != -1)
+        if (mailbox_[squareEnd] != -1)
         {
             status |= 0b0100;
         }
@@ -565,20 +565,6 @@ void Engine::launch_perft(uint16_t depth) {
     std::cout << "total nodes at depth " << depth << " is " << nodes << '\n';
 }
 
-void Engine::launch_search(uint16_t depth) {
-    main_board_->display_mailbox();
-    auto start = std::chrono::steady_clock::now();
-    Move best_move = main_board_->get_side_to_move() == Color::White ? main_board_->root_search<Color::White>(depth) : main_board_->root_search<Color::Black>(depth);
-    auto end = std::chrono::steady_clock::now();
-
-    std::chrono::duration<double> elapsed = end - start;
-    double seconds = elapsed.count();
-
-    std::cout << "Time: " << seconds << "s\n";
-    std::cout << "best move at depth " << depth << " is " << main_board_->move_to_code(best_move) << '\n';
-
-}
-
 void Engine::init_zobrist() {
     std::mt19937_64 rng(123456789);
     for (auto& piece : piece_keys_) {
@@ -688,8 +674,8 @@ void Board::uci_loop()
         else if (token == "stop")
         {
             // timeUp = true;
-            stop_search_.store(false, std::memory_order_relaxed);
-            search_requested_.store(false, std::memory_order_relaxed);
+            engine_.stop_search_.store(true, std::memory_order_relaxed);
+            engine_.search_requested_.store(false, std::memory_order_relaxed);
         }
         else if (token.starts_with("setoption"))
         {
@@ -757,7 +743,7 @@ void Board::parse_moves(std::istream &iss)
     std::string move;
     while (iss >> move) {
         Move m = code_to_move(move);
-        make_move(m);
+        side_to_move_ == Color::White ? make_move<Color::White>(m) : make_move<Color::Black>(m);
     }
 }
 
@@ -769,10 +755,10 @@ void Board::parse_go(std::istream &iss)
     {
         if (token == "depth")
         {
-            int engine_.depth_;
-            engine_.time_limit_ms_ = 999'999;
-            Move best_move = start_lazy_SMP<SearchType::Depth>();
-            std::cout << "bestmove " << move_to_code(bestMove) << "\n";
+            //int engine_.depth_;
+            //engine_.time_limit_ms_ = 999'999;
+            //Move best_move = start_search<SearchType::Depth>();
+            //std::cout << "bestmove " << move_to_code(best_move) << "\n";
         }
         else if (token == "movetime")
         {
@@ -781,7 +767,7 @@ void Board::parse_go(std::istream &iss)
         }
         else if (token == "perft")
         {
-            int8_t depth;
+            uint8_t depth;
             iss >> depth;
             auto start = std::chrono::steady_clock::now();
             uint64_t nodes = perft_divide(depth);
@@ -803,44 +789,22 @@ void Board::parse_go(std::istream &iss)
 
 void Board::parse_time(std::istream &iss)
 {
-    // std::vector<std::string> vec;
-    // std::string temp;
-    // while (iss >> temp)
-    // {
-    //     vec.push_back(temp);
-    // }
-    // int fullTimeWhite = std::stoi(vec[0]);
-    // int fullTimeBlack = std::stoi(vec[2]);
-    // int incTimeWhite = std::stoi(vec[4]);
-    // int incTimeBlack = std::stoi(vec[6]);
-    // int myTime = sideToMove ? fullTimeBlack : fullTimeWhite;
-    // int myInc = sideToMove ? incTimeBlack : incTimeWhite;
-    // timeLimitMs = (myTime / 20) + (myInc / 2);
-    timeLimitMs = 5000;
+    std::vector<std::string> vec;
+    std::string temp;
+    while (iss >> temp)
+    {
+        vec.push_back(temp);
+    }
+    int full_time_white = std::stoi(vec[0]);
+    int full_time_black = std::stoi(vec[2]);
+    int inc_time_white = std::stoi(vec[4]);
+    int inc_time_black = std::stoi(vec[6]);
+    int my_time = side_to_move_ ? full_time_black : full_time_white;
+    int my_inc = side_to_move_ ? inc_time_black : inc_time_white;
+    time_limit_ms_ = (my_time / 20) + (my_inc / 2);
+
     start_game();
 }
-
-void Board::start_game()
-{
-    timeUp = false;
-    nodes = 0;
-    startClock = std::chrono::steady_clock::now();
-    Move bestMove = moveList[0];
-    for (int d = 1; d < 999; d++)
-    {
-        Move cand = root_search(d);
-        if (!timeUp)
-        {
-            bestMove = cand;
-        }
-        else
-        {
-            break;
-        }
-    }
-    std::cout << "bestmove " << moveToCode(bestMove) << "\n";
-}
-
 
 void Board::startpos()
 {
@@ -871,14 +835,27 @@ void Board::pos(int position) {
     }
 }
 
-
-void Board::clean() {
-
+void Board::start_game()
+{
+    side_to_move_ == Color::White ? main_run<Color::White>() : main_run<Color::Black>();
 }
 
+void Board::run() {
+    while (true) {
+        engine_.search_requested_.wait(false);
+
+        *this = engine_.main_board_;
+
+        // Now we do the search
+        for (uint8_t i = 1; i < 254; ++i)
+            root_search<side_to_move_ == Color::White ? Color::White : Color::Black, ThreadType::Worker>(i);
+    }
+}
 
 Worker::Worker(Engine& engine) : board(std::make_unique<Board>(engine)) {
-    thread = std::thread(board->run(), board);
+    thread = std::thread([this] {
+        board->run();
+    });
 }
 
 ThreadPool::ThreadPool(std::size_t count, Engine& engine) {
@@ -894,11 +871,5 @@ ThreadPool::ThreadPool(std::size_t count, Engine& engine) {
 void ThreadPool::set_board(const Board& main_board) {
     for (size_t i = 0; i < workers_.size(); ++i) {
         *workers_[i].board = main.board;
-    }
-}
-
-void ThreadPool::clean_boards() {
-    for (size_t i = 0; i < workers_.size(); ++i) {
-        workers_[i].board->clean();
     }
 }

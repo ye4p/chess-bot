@@ -27,12 +27,8 @@ constexpr int MATE_THRESHOLD = 29'000;
 constexpr uint8_t MAX_PLY = ~0;
 
 
-enum class SearchType : uint8_t {
-    Time,
-    Depth,
-};
-
 class Board;
+class Engine;
 
 enum class Color : bool {
     White = false,
@@ -183,6 +179,11 @@ inline void display_bb(uint64_t bb) {
 //  Thread pool
 //
 
+enum class ThreadType {
+    Main,
+    Worker,
+};
+
 struct Worker {
     std::unique_ptr<Board> board;
     std::thread thread;
@@ -207,7 +208,7 @@ private:
 
 class Engine {
 public:
-    Engine() : main_board_(std::make_unique<Board>(*this)), threads_(std::thread::hardware_concurrency(), pool_(threads_ - 1) {
+    Engine() : main_board_(std::make_unique<Board>(*this)), threads_(std::thread::hardware_concurrency()), pool_(threads_ - 1, *this) {
         generate_king_moves();
         generate_pawn_moves();
         generate_knight_moves();
@@ -522,15 +523,11 @@ public:
     void set_FEN(std::string fen);
 
     void launch_perft(uint16_t depth);
-    void launch_search(uint16_t depth);
 
     // TT
     void init_zobrist();
     std::optional<TTEntry> probeTT(uint64_t key);
     void storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag);
-
-    template <SearchType st>
-    Move start_lazy_SMP();
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -703,14 +700,17 @@ private:
     };
 
     // Multithreading stuff.
-    std::atomic<bool> stop_search_{false};
+    std::atomic<bool> stop_search_{true};
     std::atomic<bool> search_requested_{false};
 
     int time_limit_ms_{};
+    std::chrono::time_point<std::chrono::steady_clock> start_clock_{};
     int8_t depth_{};
     unsigned int threads_;
 
     ThreadPool pool_;
+
+    uint32_t time_nodes_{};
 
 };
 
@@ -792,7 +792,17 @@ public:
     void set_FEN(std::string s);
     int code_to_index(std::string code);
     std::string move_to_code(Move m);
-    Move codeToMove(std::string s);
+    Move code_to_move(std::string s);
+
+    // UCI processing
+    void uci_loop();
+    void parse_position(std::istream &iss);
+    void parse_moves(std::istream &iss);
+    void parse_go(std::istream& iss);
+    void parse_time(std::istream& iss);
+
+    void startpos();
+    void pos(int position);
 
     template<Color side_to_move>
     uint64_t perft_divide(uint8_t depth);
@@ -811,10 +821,10 @@ public:
     int score_from_TT(int score, uint8_t ply);
 
     // Search
-    template<Color side_to_move>
+    template<Color side_to_move, ThreadType thread_type>
     Move root_search(uint8_t depth);
 
-    template<Color side_to_move>
+    template<Color side_to_move, ThreadType thread_type>
     int search(uint8_t depth, int alpha, int beta);
 
     template<Color side_to_move>
@@ -849,13 +859,13 @@ public:
     template <Color side_to_move>
     int eval_side();
 
-    template <Color side_to_move>
+
+    void start_game();
     void run();
 
-    template<Color side_to_move, SearchType st>
-    void Board::main_run();
+    template<Color side_to_move>
+    void main_run();
 
-    void clean();
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;

@@ -876,7 +876,7 @@ uint64_t Board::perft(uint8_t depth) {
     return nodes;
 }
 
-template <Color side_to_move>
+template <Color side_to_move, ThreadType thread_type>
 Move Board::root_search(uint8_t depth) {
     constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
 
@@ -894,11 +894,13 @@ Move Board::root_search(uint8_t depth) {
         make_move<side_to_move>(move_list_[i]);
         ++ply_counter_;
 
-        int score = -search<enemy>(depth - 1, -beta, -alpha);
+        int score = -search<enemy, thread_type>(depth - 1, -beta, -alpha);
         std::cout << "searching move " << move_to_code(move_list_[i]) << " with its score: " << score << '\n';
 
         undo_move<side_to_move>(move_list_[i]);
         --ply_counter_;
+
+        if (engine_.stop_search_.load(std::memory_order_relaxed)) break;
 
         if (score > best) {
             best = score;
@@ -916,9 +918,25 @@ Move Board::root_search(uint8_t depth) {
     return best_move;
 }
 
-template <Color side_to_move>
+template <Color side_to_move, ThreadType thread_type>
 int Board::search(uint8_t depth, int alpha, int beta) {
     constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
+
+    if constexpr (thread_type == ThreadType::Main) {
+        ++engine_.time_nodes_;
+        if ((engine_.time_nodes_ & 2047) == 0) {
+            int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_).count();
+
+            if (elapsed > engine_.time_limit_ms_) {
+                engine_.search_requested_.store(false, std::memory_order_relaxed);
+                engine_.stop_search_.store(true, std::memory_order_relaxed);
+            }
+        }
+    }
+
+    if (engine_.stop_search_.load(std::memory_order_relaxed))
+        return 0;
+
 
     int best = -INF;
     Move best_move = Move();
@@ -963,7 +981,7 @@ int Board::search(uint8_t depth, int alpha, int beta) {
         make_move<side_to_move>(move_list_[i]);
         ++ply_counter_;
 
-        int score = -search<enemy>(depth - 1, -beta, -alpha);
+        int score = -search<enemy, thread_type>(depth - 1, -beta, -alpha);
 
         undo_move<side_to_move>(move_list_[i]);
         --ply_counter_;
@@ -1159,39 +1177,20 @@ int Board::eval_side() {
     return val;
 }
 
-template <Color side_to_move, SearchType st>
-void Board::run() {
-    while (true) {
-        engine_.search_requested_.wait(true);
 
-        // Now we do the search
-        root_search<side_to_move, st>();
-    }
-}
 
-template<Color side_to_move, SearchType st>
+template<Color side_to_move>
 void Board::main_run() {
+    engine_.search_requested_.store(true);
+    engine_.stop_search_.store(false);
+    engine_.search_requested_.notify_all();
 
-}
+    engine_.start_clock_ = std::chrono::steady_clock::now();
 
-Move Board::search_all(int8_t depth) {
-    // threads_ holds number of
-}
+    // Now the main thread starts its own search.
+    Move best_move = Move();
+    for (uint8_t i = 1; i < 254; ++i)
+        best_move = root_search<side_to_move, ThreadType::Main>(i);
 
-template <SearchType st>
-Move Engine::start_lazy_SMP() {
-    stop_search_.store(false, std::memory_order_relaxed);
-
-
-    auto run_search = [board = *main_board_]() mutable {
-        main_board_->get_side_to_move() == Color::White ? board.run<Color::White>() : board.run<Color::Black>();
-    };
-
-    for (int8_t i = 1; i < 127; ++i) {
-        if (!stop_search_.load(std::memory_order_relaxed)) {
-            search_all(i);
-        }
-    }
-
-    return Move();
+    std::cout << "bestmove " << move_to_code(best_move) << '\n';
 }
