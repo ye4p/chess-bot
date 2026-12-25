@@ -895,7 +895,7 @@ Move Board::root_search(uint8_t depth) {
         ++ply_counter_;
 
         int score = -search<enemy, thread_type>(depth - 1, -beta, -alpha);
-        std::cout << "searching move " << move_to_code(move_list_[i]) << " with its score: " << score << '\n';
+        // std::cout << "searching move " << move_to_code(move_list_[i]) << " with its score: " << score << '\n';
 
         undo_move<side_to_move>(move_list_[i]);
         --ply_counter_;
@@ -925,9 +925,9 @@ int Board::search(uint8_t depth, int alpha, int beta) {
     if constexpr (thread_type == ThreadType::Main) {
         ++engine_.time_nodes_;
         if ((engine_.time_nodes_ & 2047) == 0) {
-            int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_).count();
+            int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_.load()).count();
 
-            if (elapsed > engine_.time_limit_ms_) {
+            if (elapsed > engine_.time_limit_ms_.load(std::memory_order_relaxed)) {
                 engine_.search_requested_.store(false, std::memory_order_relaxed);
                 engine_.stop_search_.store(true, std::memory_order_relaxed);
             }
@@ -1181,16 +1181,28 @@ int Board::eval_side() {
 
 template<Color side_to_move>
 void Board::main_run() {
+
+    // Board old = *this;
+ 
+    engine_.board_copies_done_.store(0);
     engine_.search_requested_.store(true);
     engine_.stop_search_.store(false);
     engine_.search_requested_.notify_all();
 
-    engine_.start_clock_ = std::chrono::steady_clock::now();
+    engine_.start_clock_.store(std::chrono::steady_clock::now());
+
+    while (engine_.board_copies_done_.load(std::memory_order_acquire) != engine_.pool_.get_worker_threads()) {
+        std::this_thread::yield();
+    }
 
     // Now the main thread starts its own search.
-    Move best_move = Move();
-    for (uint8_t i = 1; i < 254; ++i)
+    Move best_move{};
+    for (uint8_t i = 1; i < 255; ++i) {
+        if (engine_.stop_search_.load()) break;
         best_move = root_search<side_to_move, ThreadType::Main>(i);
+    }
 
     std::cout << "bestmove " << move_to_code(best_move) << '\n';
+
+    // *this = old;
 }

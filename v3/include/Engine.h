@@ -194,8 +194,7 @@ struct Worker {
 class ThreadPool {
 public:
     explicit ThreadPool(std::size_t count, Engine& engine);
-    void set_board(const Board& main_board);
-    void clean_boards();
+    int get_worker_threads() const;
 private:
     std::vector<std::unique_ptr<Worker>> workers_;
 };
@@ -529,6 +528,8 @@ public:
     std::optional<TTEntry> probeTT(uint64_t key);
     void storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag);
 
+    void uci_loop();
+
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
         10415965774840320ULL, 289360158742577153ULL,
@@ -703,13 +704,14 @@ private:
     std::atomic<bool> stop_search_{true};
     std::atomic<bool> search_requested_{false};
 
-    int time_limit_ms_{};
-    std::chrono::time_point<std::chrono::steady_clock> start_clock_{};
-    int8_t depth_{};
+    std::atomic<int> time_limit_ms_{};
+    std::atomic<std::chrono::time_point<std::chrono::steady_clock>> start_clock_{};
     unsigned int threads_;
+    std::atomic<int> board_copies_done_{0};
 
     ThreadPool pool_;
 
+    // Only main thread reads/writes it
     uint32_t time_nodes_{};
 
 };
@@ -757,9 +759,6 @@ public:
         bbs_.fill(0ULL);
         mailbox_.fill(-1);
 
-        // init_zobrist();
-        // initTT();
-        // historyCount = 0;
     }
 
     void operator=(const Board& other); // don't need to chain them
@@ -862,6 +861,7 @@ public:
 
     void start_game();
     void run();
+    void clean();
 
     template<Color side_to_move>
     void main_run();

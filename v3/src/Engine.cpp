@@ -100,6 +100,8 @@ bool Move::is_capture() const {
 //  Board
 //
 
+// Board::Board(const Board& other) : bbs_(other.bbs_), occupancies_(other.occupancies), occupancies_all_(other.occupancies_all) {}
+
 void Board::operator=(const Board& other) {
     bbs_ = other.bbs_;
     occupancies_ = other.occupancies_;
@@ -350,7 +352,7 @@ Move Board::code_to_move(std::string s) {
     {
         status |= 0b0100;
     }
-    else if ((mailbox_[squareEnd] > -1) && (mailbox_[squareEnd] < 6) && sideToMove)
+    else if ((mailbox_[squareEnd] > -1) && (mailbox_[squareEnd] < 6) && static_cast<bool>(side_to_move_))
     {
         status |= 0b0100;
     }
@@ -606,6 +608,10 @@ void Engine::storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TT
     }
 }
 
+void Engine::uci_loop() {
+    main_board_->uci_loop();
+}
+
 
 
 int Board::score_to_TT(int score, uint8_t ply) {
@@ -762,15 +768,18 @@ void Board::parse_go(std::istream &iss)
         }
         else if (token == "movetime")
         {
-            iss >> engine_.time_limit_ms_;
+            int temp;
+            iss >> temp;
+            engine_.time_limit_ms_.store(temp);
             start_game();
         }
         else if (token == "perft")
         {
-            uint8_t depth;
-            iss >> depth;
+            uint16_t temp;
+            iss >> temp;
+            uint8_t depth = static_cast<uint8_t>(temp);
             auto start = std::chrono::steady_clock::now();
-            uint64_t nodes = perft_divide(depth);
+            uint64_t nodes = side_to_move_ == Color::White ? perft<Color::White>(depth) : perft<Color::Black>(depth);
             auto end = std::chrono::steady_clock::now();
 
             std::chrono::duration<double> time = end - start;
@@ -799,9 +808,10 @@ void Board::parse_time(std::istream &iss)
     int full_time_black = std::stoi(vec[2]);
     int inc_time_white = std::stoi(vec[4]);
     int inc_time_black = std::stoi(vec[6]);
-    int my_time = side_to_move_ ? full_time_black : full_time_white;
-    int my_inc = side_to_move_ ? inc_time_black : inc_time_white;
-    time_limit_ms_ = (my_time / 20) + (my_inc / 2);
+    int my_time = side_to_move_ == Color::Black ? full_time_black : full_time_white;
+    int my_inc = side_to_move_ == Color::Black ? inc_time_black : inc_time_white;
+
+    engine_.time_limit_ms_.store((my_time / 20) + (my_inc / 2));
 
     start_game();
 }
@@ -844,12 +854,20 @@ void Board::run() {
     while (true) {
         engine_.search_requested_.wait(false);
 
-        *this = engine_.main_board_;
+        // setting the board
+        *this = *engine_.main_board_;
+        engine_.board_copies_done_.fetch_add(1, std::memory_order_release);
 
         // Now we do the search
-        for (uint8_t i = 1; i < 254; ++i)
-            root_search<side_to_move_ == Color::White ? Color::White : Color::Black, ThreadType::Worker>(i);
+        for (uint8_t i = 1; i < 255; ++i) {
+            if (engine_.stop_search_.load()) break;
+            side_to_move_ == Color::White ? root_search<Color::White, ThreadType::Worker>(i) : root_search<Color::Black, ThreadType::Worker>(i);
+        }
     }
+}
+
+void Board::clean() {
+    
 }
 
 Worker::Worker(Engine& engine) : board(std::make_unique<Board>(engine)) {
@@ -868,8 +886,7 @@ ThreadPool::ThreadPool(std::size_t count, Engine& engine) {
     std::cout << "Launched " << count << " extra threads\n";
 }
 
-void ThreadPool::set_board(const Board& main_board) {
-    for (size_t i = 0; i < workers_.size(); ++i) {
-        *workers_[i].board = main.board;
-    }
+int ThreadPool::get_worker_threads() const {
+    return workers_.size();
 }
+

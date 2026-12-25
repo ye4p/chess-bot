@@ -18,6 +18,12 @@ static_assert(
     "128-bit atomics must be lock-free"
 );
 
+static_assert(std::is_trivially_copyable_v<std::chrono::time_point<std::chrono::steady_clock>>);
+static_assert(
+    std::atomic<std::chrono::time_point<std::chrono::steady_clock>>::is_always_lock_free,
+    "time entries must be lock-free"
+);
+
 int main() {
     auto e = std::make_unique<Engine>();
     // default position
@@ -51,13 +57,13 @@ int main() {
     // e->set_FEN("5k2/6pp/p1qN4/1p1p4/3P4/2PKP2Q/PP3r2/3R4 b - -");
     // c6c4
 
-    e->set_FEN("7k/p7/1R5K/6r1/6p1/6P1/8/8 w - -");
+    //e->set_FEN("7k/p7/1R5K/6r1/6p1/6P1/8/8 w - -");
     // b6b7
 
-    e->set_FEN("rnbqkb1r/pppp1ppp/8/4P3/6n1/7P/PPPNPPP1/R1BQKBNR b KQkq -");
+    //e->set_FEN("rnbqkb1r/pppp1ppp/8/4P3/6n1/7P/PPPNPPP1/R1BQKBNR b KQkq -");
     // g4e3
 
-    e->launch_search(5);
+    e->uci_loop();
 
     return 0;
 }
