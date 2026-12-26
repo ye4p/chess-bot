@@ -188,7 +188,7 @@ struct Worker {
     std::unique_ptr<Board> board;
     std::thread thread;
 
-    explicit Worker(Engine& engine);
+    explicit Worker(Engine& engine, size_t id);
 };
 
 class ThreadPool {
@@ -207,7 +207,7 @@ private:
 
 class Engine {
 public:
-    Engine() : main_board_(std::make_unique<Board>(*this)), threads_(std::thread::hardware_concurrency()), pool_(threads_ - 1, *this) {
+    Engine() : main_board_(std::make_unique<Board>(*this, 0)), threads_(std::thread::hardware_concurrency()), pool_(threads_ - 1, *this) {
         generate_king_moves();
         generate_pawn_moves();
         generate_knight_moves();
@@ -755,7 +755,7 @@ enum class GameStage : uint8_t {
 
 class Board {
 public:
-    constexpr Board(Engine& parent) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent), key_(0ULL) {
+    constexpr Board(Engine& parent, size_t id) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent), key_(0ULL), id_(id) {
         bbs_.fill(0ULL);
         mailbox_.fill(-1);
 
@@ -896,6 +896,8 @@ private:
     Engine& engine_; // Needed to read pregenerated moves and to interact with transposition tables
 
     uint64_t key_;
+
+    size_t id_;
 };
 
 

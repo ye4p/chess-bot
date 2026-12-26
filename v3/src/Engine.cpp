@@ -858,6 +858,8 @@ void Board::run() {
         *this = *engine_.main_board_;
         engine_.board_copies_done_.fetch_add(1, std::memory_order_release);
 
+        // std::cout << "started search on thread " << id_ << std::endl;
+
         // Now we do the search
         for (uint8_t i = 1; i < 255; ++i) {
             if (engine_.stop_search_.load()) break;
@@ -870,7 +872,7 @@ void Board::clean() {
     
 }
 
-Worker::Worker(Engine& engine) : board(std::make_unique<Board>(engine)) {
+Worker::Worker(Engine& engine, size_t id) : board(std::make_unique<Board>(engine, id)) {
     thread = std::thread([this] {
         board->run();
     });
@@ -880,7 +882,7 @@ ThreadPool::ThreadPool(std::size_t count, Engine& engine) {
     workers_.reserve(count);
 
     for (size_t i = 0; i < count; ++i) {
-        workers_.emplace_back(std::make_unique<Worker>(engine));
+        workers_.emplace_back(std::make_unique<Worker>(engine, i + 1));
     }
 
     std::cout << "Launched " << count << " extra threads\n";

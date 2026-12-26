@@ -2261,7 +2261,6 @@ int Board::perft(int depth)
     int offset = ply * MAX_MOVES;
 
     int num = generateMoves(offset);
-    if (
     // std::cout << "Finished generating moves:";
     // displayMoves(moveList);
     for (int i = offset; i < (offset + MAX_MOVES); i++)
