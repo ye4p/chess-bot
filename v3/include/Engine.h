@@ -189,12 +189,14 @@ struct Worker {
     std::thread thread;
 
     explicit Worker(Engine& engine, size_t id);
+    ~Worker();
 };
 
 class ThreadPool {
 public:
-    explicit ThreadPool(std::size_t count, Engine& engine);
+    explicit ThreadPool(std::size_t count, Engine& engine); // count is for non main threads
     int get_worker_threads() const;
+    void set_threads(unsigned int num, Engine& engine); // with main thread
 private:
     std::vector<std::unique_ptr<Worker>> workers_;
 };
@@ -207,7 +209,7 @@ private:
 
 class Engine {
 public:
-    Engine() : main_board_(std::make_unique<Board>(*this, 0)), threads_(std::thread::hardware_concurrency()), pool_(threads_ - 1, *this) {
+    Engine() : main_board_(std::make_unique<Board>(*this, 0)), threads_(std::thread::hardware_concurrency()), pool_(threads_, *this) { // 12 search threads + 1 uci listener(main) thread
         generate_king_moves();
         generate_pawn_moves();
         generate_knight_moves();
@@ -529,6 +531,8 @@ public:
     void storeTT(uint64_t key, int score, uint16_t from_to, int8_t depth, TTFlag flag);
 
     void uci_loop();
+
+    void update_threads(unsigned int num);
 
 private:
      inline static constexpr uint64_t BISHOP_MAGICS[] = {
@@ -897,7 +901,7 @@ private:
 
     uint64_t key_;
 
-    size_t id_;
+    const size_t id_;
 };
 
 

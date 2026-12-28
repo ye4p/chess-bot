@@ -612,6 +612,10 @@ void Engine::uci_loop() {
     main_board_->uci_loop();
 }
 
+void Engine::update_threads(unsigned int num) {
+    pool_.set_threads(num, *this);
+}
+
 
 
 int Board::score_to_TT(int score, uint8_t ply) {
@@ -679,9 +683,8 @@ void Board::uci_loop()
         }
         else if (token == "stop")
         {
-            // timeUp = true;
-            engine_.stop_search_.store(true, std::memory_order_relaxed);
             engine_.search_requested_.store(false, std::memory_order_relaxed);
+            engine_.stop_search_.store(true, std::memory_order_relaxed);
         }
         else if (token.starts_with("setoption"))
         {
@@ -693,13 +696,12 @@ void Board::uci_loop()
             //         hashSize = std::stoi(input.substr(pos + 6));
             // }
 
-            // else if (input.find("Threads") != string::npos)
-            // {
-            //     size_t pos = input.find("value");
+            if (token.find("Threads") != std::string::npos) {
+                size_t pos = token.find("value");
 
-            //     if (pos != std::string::npos)
-            //         threads = std::stoi(input.substr(pos + 6));
-            // }
+                if (pos != std::string::npos)
+                    engine_.update_threads(std::stoi(token.substr(pos + 6)));
+            }
 
             // else if (input.find("Move Overhead") != std::string::npos)
             // {
@@ -806,10 +808,13 @@ void Board::parse_time(std::istream &iss)
     }
     int full_time_white = std::stoi(vec[0]);
     int full_time_black = std::stoi(vec[2]);
-    int inc_time_white = std::stoi(vec[4]);
-    int inc_time_black = std::stoi(vec[6]);
+    int my_inc = 0;
+    if (vec.size() > 3) {
+        int inc_time_white = std::stoi(vec[4]);
+        int inc_time_black = std::stoi(vec[6]);
+        my_inc = side_to_move_ == Color::Black ? inc_time_black : inc_time_white;
+    }
     int my_time = side_to_move_ == Color::Black ? full_time_black : full_time_white;
-    int my_inc = side_to_move_ == Color::Black ? inc_time_black : inc_time_white;
 
     engine_.time_limit_ms_.store((my_time / 20) + (my_inc / 2));
 
@@ -851,6 +856,8 @@ void Board::start_game()
 }
 
 void Board::run() {
+    const ThreadType tt = id_ == 1 ? ThreadType::Main : ThreadType::Worker;
+
     while (true) {
         engine_.search_requested_.wait(false);
 
@@ -859,23 +866,49 @@ void Board::run() {
         engine_.board_copies_done_.fetch_add(1, std::memory_order_release);
 
         // std::cout << "started search on thread " << id_ << std::endl;
+        Move best_move{};
 
         // Now we do the search
         for (uint8_t i = 1; i < 255; ++i) {
             if (engine_.stop_search_.load()) break;
-            side_to_move_ == Color::White ? root_search<Color::White, ThreadType::Worker>(i) : root_search<Color::Black, ThreadType::Worker>(i);
+            best_move = side_to_move_ == Color::White
+                ? (tt == ThreadType::Main
+                    ? root_search<Color::White, ThreadType::Main>(i)
+                    : root_search<Color::White, ThreadType::Worker>(i))
+                : (tt == ThreadType::Main
+                    ? root_search<Color::Black, ThreadType::Main>(i)
+                    : root_search<Color::Black, ThreadType::Worker>(i));
         }
+
+        if (tt == ThreadType::Main)
+            std::cout << "bestmove " << move_to_code(best_move) << '\n';
     }
 }
 
 void Board::clean() {
-    
+    bbs_.fill(0ULL);
+    occupancies_ = Occupancies();
+    occupancies_all_ = 0ULL;
+    mailbox_.fill(-1);
+    castling_rights_ = 0;
+    en_passant_square_ = -1;
+    ply_counter_ = 0;
+    half_move_clock_ = 0;
+    side_to_move_ = Color::White;
+    key_ = compute_hash();
 }
 
 Worker::Worker(Engine& engine, size_t id) : board(std::make_unique<Board>(engine, id)) {
     thread = std::thread([this] {
         board->run();
     });
+}
+
+Worker::~Worker() {
+    // boards are released by default due to unique ptr
+    if (thread.joinable()) {
+        thread.join();
+    }
 }
 
 ThreadPool::ThreadPool(std::size_t count, Engine& engine) {
@@ -885,10 +918,18 @@ ThreadPool::ThreadPool(std::size_t count, Engine& engine) {
         workers_.emplace_back(std::make_unique<Worker>(engine, i + 1));
     }
 
-    std::cout << "Launched " << count << " extra threads\n";
+    // std::cout << "Launched " << count << " extra threads\n";
 }
 
 int ThreadPool::get_worker_threads() const {
     return workers_.size();
+}
+
+void ThreadPool::set_threads(unsigned int num, Engine& engine) {
+    workers_.clear();
+
+    for (size_t i = 0; i < (num - 1); ++i) {
+            workers_.emplace_back(std::make_unique<Worker>(engine, i + 1));
+    }
 }
 

@@ -1181,9 +1181,6 @@ int Board::eval_side() {
 
 template<Color side_to_move>
 void Board::main_run() {
-
-    // Board old = *this;
- 
     engine_.board_copies_done_.store(0);
     engine_.search_requested_.store(true);
     engine_.stop_search_.store(false);
@@ -1191,18 +1188,7 @@ void Board::main_run() {
 
     engine_.start_clock_.store(std::chrono::steady_clock::now());
 
-    while (engine_.board_copies_done_.load(std::memory_order_acquire) != engine_.pool_.get_worker_threads()) {
-        std::this_thread::yield();
-    }
-
-    // Now the main thread starts its own search.
-    Move best_move{};
-    for (uint8_t i = 1; i < 255; ++i) {
-        if (engine_.stop_search_.load()) break;
-        best_move = root_search<side_to_move, ThreadType::Main>(i);
-    }
-
-    std::cout << "bestmove " << move_to_code(best_move) << '\n';
-
-    // *this = old;
+    // while (engine_.board_copies_done_.load(std::memory_order_acquire) != engine_.pool_.get_worker_threads()) {
+    //     std::this_thread::yield();
+    // }
 }
