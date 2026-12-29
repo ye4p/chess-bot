@@ -206,10 +206,13 @@ private:
 //  Engine
 //
 
+const unsigned int threads = std::thread::hardware_concurrency();
+// const unsigned int threads = 1;
 
 class Engine {
 public:
-    Engine() : main_board_(std::make_unique<Board>(*this, 0)), threads_(std::thread::hardware_concurrency()), pool_(threads_, *this) { // 12 search threads + 1 uci listener(main) thread
+    Engine() : main_board_(std::make_unique<Board>(*this, 0)), threads_(threads), pool_(threads_, *this) { // 12 search threads + 1 uci listener(main) thread
+        // std::cout << "have " << threads_ << " threads\n";
         generate_king_moves();
         generate_pawn_moves();
         generate_knight_moves();
@@ -709,9 +712,10 @@ private:
     std::atomic<bool> search_requested_{false};
 
     std::atomic<int> time_limit_ms_{};
-    std::atomic<std::chrono::time_point<std::chrono::steady_clock>> start_clock_{};
+    // std::atomic<std::chrono::time_point<std::chrono::steady_clock>> start_clock_{};
+    std::chrono::time_point<std::chrono::steady_clock> start_clock_{};
+
     unsigned int threads_;
-    std::atomic<int> board_copies_done_{0};
 
     ThreadPool pool_;
 
@@ -762,7 +766,6 @@ public:
     constexpr Board(Engine& parent, size_t id) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent), key_(0ULL), id_(id) {
         bbs_.fill(0ULL);
         mailbox_.fill(-1);
-
     }
 
     void operator=(const Board& other); // don't need to chain them
@@ -830,7 +833,7 @@ public:
     template<Color side_to_move, ThreadType thread_type>
     int search(uint8_t depth, int alpha, int beta);
 
-    template<Color side_to_move>
+    template<Color side_to_move, ThreadType thread_type>
     int quiescence(int alpha, int beta, uint8_t depth);
 
     template <Color side_to_move>
@@ -864,10 +867,11 @@ public:
 
 
     void start_game();
+    
+    template <ThreadType tt>
     void run();
     void clean();
 
-    template<Color side_to_move>
     void main_run();
 
 private:

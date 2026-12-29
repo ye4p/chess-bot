@@ -711,9 +711,10 @@ void Board::uci_loop()
             //         moveOverhead = std::stoi(input.substr(pos + 6));
             // }
         }
-        else if (token == "quit")
-        {
+        else if (token == "quit") {
             break;
+        } else if (token == "d") {
+            display_mailbox();
         }
     }
 }
@@ -816,7 +817,9 @@ void Board::parse_time(std::istream &iss)
     }
     int my_time = side_to_move_ == Color::Black ? full_time_black : full_time_white;
 
-    engine_.time_limit_ms_.store((my_time / 20) + (my_inc / 2));
+    int limit = (my_time / 20) + (my_inc / 2);
+    engine_.time_limit_ms_.store(limit);
+    std::cout << "my limit is " << limit << '\n';
 
     start_game();
 }
@@ -852,38 +855,25 @@ void Board::pos(int position) {
 
 void Board::start_game()
 {
-    side_to_move_ == Color::White ? main_run<Color::White>() : main_run<Color::Black>();
+    main_run();
 }
 
-void Board::run() {
-    const ThreadType tt = id_ == 1 ? ThreadType::Main : ThreadType::Worker;
+void Board::main_run() {
+    // engine_.start_clock_.store(std::chrono::steady_clock::now());
+    engine_.start_clock_ = std::chrono::steady_clock::now(); 
+    // std::cout << "side: " << (side_to_move_ == Color::White ? "white" : "black") << '\n';
+    engine_.stop_search_.store(false);
+    engine_.search_requested_.store(true);
+    engine_.search_requested_.notify_all();
 
-    while (true) {
-        engine_.search_requested_.wait(false);
 
-        // setting the board
-        *this = *engine_.main_board_;
-        engine_.board_copies_done_.fetch_add(1, std::memory_order_release);
-
-        // std::cout << "started search on thread " << id_ << std::endl;
-        Move best_move{};
-
-        // Now we do the search
-        for (uint8_t i = 1; i < 255; ++i) {
-            if (engine_.stop_search_.load()) break;
-            best_move = side_to_move_ == Color::White
-                ? (tt == ThreadType::Main
-                    ? root_search<Color::White, ThreadType::Main>(i)
-                    : root_search<Color::White, ThreadType::Worker>(i))
-                : (tt == ThreadType::Main
-                    ? root_search<Color::Black, ThreadType::Main>(i)
-                    : root_search<Color::Black, ThreadType::Worker>(i));
-        }
-
-        if (tt == ThreadType::Main)
-            std::cout << "bestmove " << move_to_code(best_move) << '\n';
-    }
+    // while (engine_.board_copies_done_.load(std::memory_order_acquire) != engine_.pool_.get_worker_threads()) {
+    //     std::this_thread::yield();
+    // }
 }
+
+
+
 
 void Board::clean() {
     bbs_.fill(0ULL);
@@ -899,8 +889,14 @@ void Board::clean() {
 }
 
 Worker::Worker(Engine& engine, size_t id) : board(std::make_unique<Board>(engine, id)) {
-    thread = std::thread([this] {
-        board->run();
+    thread = std::thread([this, id] {
+        // std::cout << "making thread with id " << id << '\n';
+        if (id == 1) {
+            // std::cout << "making main thread with id " << id << '\n';
+            board->run<ThreadType::Main>();
+        }
+        else 
+            board->run<ThreadType::Worker>();
     });
 }
 
