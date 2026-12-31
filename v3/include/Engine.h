@@ -206,8 +206,11 @@ private:
 //  Engine
 //
 
+#ifdef SINGLE_THREADED
+const unsigned int threads = 1;
+#else
 const unsigned int threads = std::thread::hardware_concurrency();
-// const unsigned int threads = 1;
+#endif
 
 class Engine {
 public:
@@ -763,7 +766,7 @@ enum class GameStage : uint8_t {
 
 class Board {
 public:
-    constexpr Board(Engine& parent, size_t id) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent), key_(0ULL), id_(id) {
+    constexpr Board(Engine& parent, size_t id) : occupancies_(), occupancies_all_(0ULL), castling_rights_(0b0000), en_passant_square_(-1), ply_counter_(0), half_move_clock_(0), side_to_move_(Color::White), engine_(parent), key_(0ULL), id_(id), hash_history_{}, history_size_(0) {
         bbs_.fill(0ULL);
         mailbox_.fill(-1);
     }
@@ -874,6 +877,27 @@ public:
 
     void main_run();
 
+    inline void push_position() {
+        hash_history_[history_size_++] = key_;
+    }
+
+    inline void pop_position() {
+        --history_size_;
+    }
+
+    inline uint8_t repetition_count() {
+        uint8_t count = 0;
+        int earliest = std::max(0, history_size_ - 1 - half_move_clock_);
+
+        for (int i = history_size_ - 3; i >= earliest; i -= 2) {
+            if (hash_history_[i] == key_) {
+                ++count;
+            }
+        }
+        
+        return count;
+    }
+
 private:
     // a1 = 0, h8 - 63;
     std::array<uint64_t, 12> bbs_;
@@ -906,6 +930,9 @@ private:
     uint64_t key_;
 
     const size_t id_;
+
+    std::array<uint64_t, MAX_PLY + MAX_DEPTH> hash_history_;
+    uint16_t history_size_;
 };
 
 

@@ -25,6 +25,8 @@ static_assert(
 );
 
 int main() {
+    std::ios_base::sync_with_stdio(false);
+    // std::cin.tie(nullptr);
     auto e = std::make_unique<Engine>();
     // default position
     // e->set_FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");

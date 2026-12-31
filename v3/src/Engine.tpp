@@ -502,8 +502,8 @@ uint32_t Board::generate_captures(uint32_t count) {
             ++count;
         }
 
-        constexpr uint64_t starting_pawn_row = side_to_move == Color::White ? 0xFF00 : 0x00FF000000000000;
-        if ((1ULL << from) & starting_pawn_row) {
+        // constexpr uint64_t starting_pawn_row = side_to_move == Color::White ? 0xFF00 : 0x00FF000000000000;
+        if (constexpr uint64_t starting_pawn_row = side_to_move == Color::White ? 0xFF00 : 0x00FF000000000000; (1ULL << from) & starting_pawn_row) {
             moves = engine_.pawn_double_push_[static_cast<uint8_t>(side_to_move)][from] & ~occupancies_all_;
             moves = mask_moves(moves, from);
 
@@ -700,7 +700,7 @@ void Board::make_move(Move& m) {
 
             set_bit_bbs<side_to_move>(3 + (side_to_move == Color::Black ? 6 : 0), king_new - 1);
             mailbox_[king_new - 1] = 3 + (side_to_move == Color::Black ? 6 : 0);
-            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][king_new + 1];
+            key_ ^= engine_.piece_keys_[3 + (side_to_move == Color::Black ? 6 : 0)][king_new - 1];
         }
         else
         {                                                         // Queen castling
@@ -716,12 +716,16 @@ void Board::make_move(Move& m) {
 
     m.save_undo(old_castling_rights, pc, en_passant_square_, half_move_clock_);
 
-    en_passant_square_ = -1;
     if (m.status() == static_cast<uint8_t>(MoveStatus::DoublePush)) {
         if (en_passant_square_ != -1)
             key_ ^= engine_.en_passant_keys_[en_passant_square_ % 8];
         en_passant_square_ = m.to() + (side_to_move == Color::Black ? +8 : -8);
         key_ ^= engine_.en_passant_keys_[en_passant_square_ % 8];
+    } else {
+        if (en_passant_square_ != -1) {
+            key_ ^= engine_.en_passant_keys_[en_passant_square_ % 8];
+            en_passant_square_ = -1;
+        }
     }
 
     if (p == (side_to_move == Color::White ? 5 : 11)) {
@@ -748,8 +752,10 @@ void Board::make_move(Move& m) {
     else
         ++half_move_clock_;
 
-    side_to_move_ = side_to_move;
+    side_to_move_ = side_to_move == Color::White ? Color::Black : Color::White;
     key_ ^= engine_.side_key_;
+
+    push_position();
 }
 
 template<Color side_to_move>
@@ -819,6 +825,8 @@ void Board::undo_move(const Move m) {
         mailbox_[m.from()] = (side_to_move == Color::Black ? 6 : 0);
         key_ ^= engine_.piece_keys_[side_to_move == Color::Black ? 6 : 0][m.from()];
     }
+
+    pop_position();
 }
 
 template <Color side_to_move>
@@ -926,9 +934,9 @@ int Board::search(uint8_t depth, int alpha, int beta) {
         ++engine_.time_nodes_;
         // std::cout << "time nodes: " << engine_.time_nodes_ << '\n';
         // if ((engine_.time_nodes_ & 2047) == 0) {
-        if ((engine_.time_nodes_ & 511) == 0) {
+        if ((engine_.time_nodes_ & 31) == 0) {
             int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_).count();
-            std::cout << "elapsed " << elapsed << " ms\n";
+            // std::cout << "elapsed " << elapsed << " ms\n";
 
             if (elapsed >= engine_.time_limit_ms_.load(std::memory_order_relaxed)) {
                 engine_.search_requested_.store(false, std::memory_order_relaxed);
@@ -940,6 +948,14 @@ int Board::search(uint8_t depth, int alpha, int beta) {
     if (engine_.stop_search_.load(std::memory_order_relaxed))
         return 0;
 
+    uint8_t repetitions = repetition_count();
+
+    if (repetitions >= 2) {
+        constexpr int contempt = 10000;  // the repetition penalty
+        return (ply_counter_ % 2 == 0) ? -contempt : contempt;
+    }
+
+    // if (ply_counter_ > 0 && repetition >= 1) return 0;
 
     int best = -INF;
     Move best_move = Move();
@@ -1207,17 +1223,24 @@ void Board::run() {
 
         // std::cout << "started search on thread " << id_ << std::endl;
         Move best_move{};
+        Move candidate{};
 
         // Now we do the search
         for (uint8_t i = 1; i < 255; ++i) {
-            if (engine_.stop_search_.load()) break;
             if constexpr (tt == ThreadType::Main)
-                best_move = side_to_move_ == Color::White ? root_search<Color::White, tt>(i) : root_search<Color::Black, tt>(i);
+                candidate = side_to_move_ == Color::White ? root_search<Color::White, tt>(i) : root_search<Color::Black, tt>(i);
             else 
                 side_to_move_ == Color::White ? root_search<Color::White, tt>(i) : root_search<Color::Black, tt>(i);
+            
+            if (engine_.stop_search_.load()) break;
+
+            best_move = candidate;
         }
 
-        if constexpr (tt == ThreadType::Main)
-            std::cout << "bestmove " << move_to_code(best_move) << '\n';
+        if constexpr (tt == ThreadType::Main) {
+            // int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_).count();
+            // std::cout << "elapsed " << elapsed << " seconds before returned move\n";
+            std::cout << "bestmove " << (best_move == Move{} ? move_to_code(candidate) : move_to_code(best_move)) << std::endl;
+        }
     }
 }

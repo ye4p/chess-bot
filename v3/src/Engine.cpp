@@ -115,6 +115,8 @@ void Board::operator=(const Board& other) {
     side_to_move_ = other.side_to_move_;
 
     // move list is not set cause it is not necessary. Engine is set during construction
+    hash_history_ = other.hash_history_;
+    history_size_ = other.history_size_;
 
     key_ = other.key_;
 }
@@ -174,6 +176,8 @@ void Board::set_FEN(std::string s)
 
     // Clear prev position:
     bbs_.fill(0ULL);
+    occupancies_ = Occupancies{};
+    occupancies_all_ = 0ULL;
     castling_rights_ = 0b0000;
     en_passant_square_ = -1;
     half_move_clock_ = 0;
@@ -283,6 +287,10 @@ void Board::set_FEN(std::string s)
     }
 
     occupancies_all_ = occupancies_[Color::White] | occupancies_[Color::Black];
+
+    key_ = compute_hash();
+    history_size_ = 0;
+    push_position();
 }
 
 int Board::code_to_index(std::string code)
@@ -817,9 +825,14 @@ void Board::parse_time(std::istream &iss)
     }
     int my_time = side_to_move_ == Color::Black ? full_time_black : full_time_white;
 
-    int limit = (my_time / 20) + (my_inc / 2);
+    int limit;
+    if (my_time < 20) 
+        limit = my_time;
+    else
+        limit = (my_time / 20) + (my_inc / 2);
+
     engine_.time_limit_ms_.store(limit);
-    std::cout << "my limit is " << limit << '\n';
+    // std::cout << "my limit is " << limit << '\n';
 
     start_game();
 }
@@ -886,6 +899,8 @@ void Board::clean() {
     half_move_clock_ = 0;
     side_to_move_ = Color::White;
     key_ = compute_hash();
+    hash_history_.fill(0);
+    history_size_ = 0;
 }
 
 Worker::Worker(Engine& engine, size_t id) : board(std::make_unique<Board>(engine, id)) {
