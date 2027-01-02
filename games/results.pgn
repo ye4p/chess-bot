@@ -1,288 +1,226 @@
 [Event "?"]
 [Site "?"]
-[Date "2026.12.27"]
-[Round "1"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:02:13.381 EST"]
-[GameStartTime "2026-12-27T23:02:08.377 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "2"]
-[White "v3"]
-[Black "v2"]
-[Result "0-1"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:02:13.609 EST"]
-[GameStartTime "2026-12-27T23:02:13.383 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "3"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:02:18.614 EST"]
-[GameStartTime "2026-12-27T23:02:13.610 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
+[Date "2027.01.01"]
 [Round "4"]
-[White "v3"]
-[Black "v2"]
+[White "twelve_threads"]
+[Black "single_thread"]
 [Result "0-1"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:02:18.787 EST"]
-[GameStartTime "2026-12-27T23:02:18.615 EST"]
-[PlyCount "0"]
+[ECO "A00"]
+[GameDuration "00:00:20"]
+[GameEndTime "2027-01-01T23:54:54.437 EST"]
+[GameStartTime "2027-01-01T23:54:34.343 EST"]
+[Opening "Mieses Opening"]
+[PlyCount "200"]
 [Termination "time forfeit"]
-[TimeControl "0.1"]
+[TimeControl "10"]
 
-{White loses on time} 0-1
+1. d3 {0.50s} Nc6 {0.50s} 2. Nc3 e6 3. Be3 Bb4 4. Nf3 Bxc3+ 5. bxc3 Qf6 6. Qd2
+Nge7 7. Rb1 Nd5 8. Nd4 Nxd4 9. Bxd4 e5 10. c4 exd4 11. cxd5 Kd8 12. Rb2 Re8
+13. Rb3 Re7 14. Rb5 Qd6 15. Qb4 Qf4 16. Qd2 Qxd2+ 17. Kxd2 Re5 18. Kd1 b6 19. f4
+Rf5 20. g3 Bb7 21. Bg2 a6 22. Rb4 Bxd5 23. Rg1 Bxg2 24. Rxg2 Ra5 25. Rb2 Ke7
+26. Kc1 Re8 27. Kb1 Kd8 28. Rb4 Rd5 29. Ra4 a5 30. Kc1 Re6 31. Rf2 Kc8 32. Kd1
+Kb7 33. Kc1 Kb8 34. Kd1 Kb7 35. Kc1 Kb8 36. Kd1 Kc8 37. Kd2 Kd8 38. Kc1 Kc8
+39. Kd1 Kb8 40. Ke1 Kb7 41. Kd1 Kb8 42. Ke1 Kb7 43. Kd2 Rc6 44. Rc4 Rh6 45. Ra4
+Ka6 46. Kd1 b5 47. Ra3 Rdh5 48. h4 Rc5 49. Rb3 Ka7 50. Kc1 Rhc6 51. Rb2 a4
+52. a3 Ka6 53. f5 Re5 54. Kd1 Ka5 55. Rf4 Rd6 56. Rg4 Rxf5 57. Rxg7 Rf1+ 58. Kd2
+Rg6 59. Rxg6 fxg6 60. Rb4 c5 61. Rb2 Rg1 62. c3 dxc3+ 63. Kxc3 Rxg3 64. Rb1 Rh3
+65. Rf1 b4+ 66. Kc4 bxa3 67. Kxc5 Rxh4 68. Rf8 Rh5+ 69. Kc4 Re5 70. Ra8+ Kb6
+71. Rxa4 Rxe2 72. Rxa3 Rc2+ 73. Rc3 Ra2 74. Kd4 Rd2 75. Ke3 Rb2 76. Rc8 Rg2
+77. Kf3 Rd2 78. Ke3 Rg2 79. Kf3 Rd2 80. Ke4 Kb7 81. Rc4 Rd1 82. Ke3 Rb1 83. Kf3
+Kb6 84. Rc2 Kb7 85. Ke2 Ka6 86. Kf3 Kb6 87. Ke2 Kb5 88. Kf2 Ka6 89. Ke2 Kb5
+90. Kf2 Ka6 91. Ke2 Kb6 92. Kd2 Kb5 93. Ke2 Ka6 94. Kd2 Kb5 95. Ke2 Kb6 96. Kd2
+Kb7 97. Kc3 Re1 98. Kd2 Rb1 99. Ke3 Re1+ 100. Kd2 Rf1 {White loses on time} 0-1
 
 [Event "?"]
 [Site "?"]
-[Date "2026.12.27"]
+[Date "2027.01.01"]
 [Round "5"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:02:23.793 EST"]
-[GameStartTime "2026-12-27T23:02:18.787 EST"]
-[PlyCount "0"]
+[White "single_thread"]
+[Black "twelve_threads"]
+[Result "1-0"]
+[ECO "A00"]
+[GameDuration "00:00:17"]
+[GameEndTime "2027-01-01T23:55:12.359 EST"]
+[GameStartTime "2027-01-01T23:54:54.447 EST"]
+[Opening "Mieses Opening"]
+[PlyCount "223"]
 [Termination "time forfeit"]
-[TimeControl "0.1"]
+[TimeControl "10"]
 
-{White loses on time} 0-1
+1. d3 {0.50s} Nc6 {0.50s} 2. Nc3 e6 3. Be3 Bb4 4. Nf3 Bxc3+ 5. bxc3 Qf6 6. Qd2
+Nge7 7. Nd4 Nxd4 8. Bxd4 e5 9. Be3 Nd5 10. c4 Nxe3 11. Qxe3 Kd8 12. Rb1 Re8
+13. Rb5 Re6 14. Qe4 Qg5 15. Kd1 Qh5 16. Ra5 Ke8 17. Rb5 Kd8 18. Ra5 Ke8 19. Rd5
+c6 20. Ra5 d6 21. Qe3 Qh6 22. Qxh6 Rxh6 23. c5 d5 24. Ra4 Bf5 25. Rb4 Rb8
+26. Ra4 Ra8 27. Rb4 Bc8 28. Ke1 Rb8 29. Ra4 Ra8 30. Rb4 Kd8 31. e3 Kc7 32. Be2
+Rf6 33. Bf3 Bf5 34. Ke2 Rg6 35. Rhb1 Rb8 36. Kf1 Be6 37. R1b2 Rh6 38. Kg1 Rg6
+39. Rh4 Rh8 40. Rh5 f6 41. Rb4 f5 42. Be2 e4 43. d4 Kb8 44. Rh4 Kc7 45. Kf1 Kb8
+46. Kg1 Kc7 47. Kf1 Kc8 48. Rb3 Rf6 49. Kg1 Kc7 50. Ra3 Kb8 51. Rb3 Ka8 52. Kf1
+Kb8 53. Ba6 Rf7 54. Be2 Rf6 55. Ba6 Rf7 56. Ke1 Ka8 57. Be2 Rf6 58. Kf1 Bd7
+59. Kg1 Be6 60. Kh1 Kb8 61. Ba6 Rf7 62. Be2 Rf6 63. Ba6 Rf7 64. Rh5 Ka8 65. Be2
+Rc7 66. Kg1 Kb8 67. Kh1 Ka8 68. Kg1 Kb8 69. Kf1 Re7 70. Ke1 Ka8 71. Kd2 Rc7
+72. Kc1 Kb8 73. Kb1 Ka8 74. Ka1 Re7 75. Kb1 Kb8 76. Ka1 Kc7 77. Kb1 Kb8 78. Ka1
+Kc7 79. Kb1 Kc8 80. Kc1 Kb8 81. Kd2 Kc7 82. Kc1 Kb8 83. Kb2 Ka8 84. Ka1 Kb8
+85. Kb1 Kc7 86. Ka1 Kc8 87. Kb2 Kd8 88. Ra3 a6 89. Rb3 Kc7 90. Ka1 Bd7 91. Rg5
+Rf8 92. Rh5 Rh8 93. Rg5 Be6 94. Rh5 Kc8 95. Rg5 Kb8 96. Bxa6 Ka7 97. Be2 Ra8
+98. Ra3+ Kb8 99. Rb3 Kc7 100. Rg3 Kb8 101. Rh3 g6 102. Rg3 Kc7 103. Bd1 Bd7
+104. Be2 Be6 105. Kb1 Rg7 106. Rg5 Re7 107. Ka1 Kd7 108. Rxb7+ Kd8 109. Rb1 Kc7
+110. Rb3 Bd7 111. Rb2 Rb8 112. Kb1 {Black loses on time} 1-0
 
 [Event "?"]
 [Site "?"]
-[Date "2026.12.27"]
+[Date "2027.01.01"]
 [Round "1"]
-[White "v2"]
-[Black "v3"]
+[White "single_thread"]
+[Black "twelve_threads"]
 [Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:44:03.636 EST"]
-[GameStartTime "2026-12-27T23:43:58.631 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
+[ECO "A00"]
+[GameDuration "00:00:19"]
+[GameEndTime "2027-01-01T23:55:53.028 EST"]
+[GameStartTime "2027-01-01T23:55:33.070 EST"]
+[Opening "Mieses Opening"]
+[PlyCount "182"]
+[TimeControl "10"]
 
-{White loses on time} 0-1
+1. d3 {0.50s} d6 {0.50s} 2. Nc3 Nc6 3. Bg5 Bg4 4. Nf3 Bxf3 5. gxf3 Qd7 6. Nd5 e6
+7. Nc3 Nge7 8. Bh3 Ne5 9. Be3 Qc6 10. Rg1 Nd5 11. Nxd5 Qxd5 12. Qd2 Rg8 13. f4
+Nc6 14. Bg2 Qb5 15. c4 Qa4 16. Be4 f5 17. Bxc6+ Qxc6 18. Qa5 b6 19. Qc3 Kf7
+20. Bd4 Rd8 21. O-O-O d5 22. Rd2 dxc4 23. Qxc4 Qxc4+ 24. dxc4 Bd6 25. Be3 Bb4
+26. Rdd1 Bc5 27. Bxc5 bxc5 28. Kb1 Rge8 29. Ka1 Rg8 30. Kb1 Kf6 31. Ka1 Kf7
+32. Rge1 Ke7 33. Rf1 Rxd1+ 34. Rxd1 Rb8 35. Kb1 Rd8 36. Kc2 Ke8 37. Rd2 Ke7
+38. Kc3 Rxd2 39. Kxd2 Kd6 40. Kd3 Kc6 41. Kc2 Kb6 42. Kd2 Ka5 43. Kc2 Kb4
+44. Kd3 a6 45. e3 a5 46. e4 a4 47. e5 c6 48. h3 h6 49. f3 h5 50. h4 g6 51. Kc2
+Kxc4 52. Kd2 Kd4 53. Ke2 Kc4 54. Kd2 Kd4 55. Ke2 a3 56. bxa3 Kc3 57. a4 Kb4
+58. Kd1 Kxa4 59. Kc1 Kb4 60. Kb2 Kc4 61. Kc2 Kd4 62. Kd2 Kc4 63. Kc2 Kd4 64. Kd2
+c4 65. Kc2 Ke3 66. a4 Kd4 67. Kb2 Kd5 68. Ka2 Kd4 69. Kb2 Kd5 70. Ka2 Kd4 71. a5
+Kc5 72. Kb2 Kb5 73. Kc3 Kxa5 74. Kxc4 Kb6 75. Kb3 Ka5 76. Ka3 Kb5 77. Kb3 c5
+78. Ka3 Kc4 79. Ka4 Kd3 80. Kb5 c4 81. Kc5 c3 82. Kd6 c2 83. Kxe6 c1=Q 84. Kf6
+Qxf4 85. Kxg6 Kd4 86. Kxh5 Kxe5 87. Kg6 Qxh4 88. Kf7 Qc4+ 89. Kg6 Kf4 90. Kh5
+Qa6 91. Kh4 Qh6# {Black mates} 0-1
 
 [Event "?"]
 [Site "?"]
-[Date "2026.12.27"]
+[Date "2027.01.01"]
 [Round "2"]
-[White "v3"]
-[Black "v2"]
+[White "twelve_threads"]
+[Black "single_thread"]
 [Result "0-1"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:44:03.924 EST"]
-[GameStartTime "2026-12-27T23:44:03.638 EST"]
-[PlyCount "0"]
-[Termination "illegal move"]
-[TimeControl "0.1"]
+[ECO "A00"]
+[GameDuration "00:00:17"]
+[GameEndTime "2027-01-01T23:56:10.960 EST"]
+[GameStartTime "2027-01-01T23:55:53.030 EST"]
+[Opening "Mieses Opening"]
+[PlyCount "216"]
+[TimeControl "10"]
 
-{White makes an illegal move: a7a6} 0-1
+1. d3 {0.50s} d6 {0.50s} 2. Nd2 Nc6 3. Ne4 d5 4. Nc5 Qd6 5. d4 e5 6. Nb3 Bg4
+7. Nf3 Bxf3 8. exf3 Nf6 9. Qe2 O-O-O 10. dxe5 Qxe5 11. Qxe5 Nxe5 12. Bd2 Re8
+13. O-O-O Re6 14. Bg5 Ned7 15. Bb5 c6 16. Bd3 Bd6 17. Bf5 Re2 18. Bxf6 gxf6
+19. Rd2 Rxd2 20. Kxd2 Rg8 21. g3 Rg7 22. f4 Kd8 23. Nd4 Nb6 24. Kc1 Bc5 25. Rd1
+Nc4 26. Bh3 Nd6 27. Bg2 Rg6 28. Rd2 Rh6 29. h3 Rg6 30. Nb3 Bb6 31. Nd4 f5
+32. Bf3 Ne4 33. Bxe4 fxe4 34. Nf5 Kd7 35. Kb1 Kd8 36. Ka1 Kc7 37. Kb1 Kd7
+38. Kc1 Kc7 39. Kb1 Kd7 40. Ka1 Rf6 41. Nd4 Bc7 42. Kb1 Bd6 43. Kc1 Bc5 44. Kb1
+Bd6 45. Kc1 Kc7 46. Kd1 Kb6 47. Re2 Ka6 48. Kc1 c5 49. Nb3 Rh6 50. h4 Rg6
+51. Kd1 Kb5 52. Nd2 c4 53. Nf1 Kc5 54. Ne3 Rf6 55. Ng4 Re6 56. Rd2 d4 57. f5 Re7
+58. Kc1 c3 59. bxc3 dxc3 60. Rd1 Kc6 61. Ne3 Bc5 62. g4 Re5 63. Nc4 Re7 64. Ne3
+Re5 65. Nc4 Re7 66. Rf1 Kb5 67. Ne3 Rd7 68. Nd1 Bb4 69. Kb1 Rd2 70. h5 Ba5
+71. Ne3 Bc7 72. Ka1 Kc6 73. Kb1 Kc5 74. Ka1 Bf4 75. Kb1 Re2 76. Ng2 Bg3 77. fxg3
+Rxg2 78. g5 Rxg3 79. g6 fxg6 80. fxg6 hxg6 81. hxg6 Rxg6 82. Ka1 Rg2 83. Kb1 Kb4
+84. Kc1 Ka3 85. Kb1 Ka4 86. Kc1 Ka3 87. Kb1 Ka4 88. Kc1 Kb4 89. Kd1 Rd2+ 90. Kc1
+Re2 91. Kb1 Ka3 92. Rc1 Ka4 93. Ka1 Ka5 94. Kb1 Ka4 95. Ka1 Ka5 96. a3 Ka6
+97. Kb1 Ka5 98. Rf1 Ka4 99. Ka1 Rxc2 100. Rf5 Rd2 101. Kb1 c2+ 102. Kc1 Rd3
+103. Rf7 Rb3 104. Re7 Kxa3 105. Rxe4 Rb2 106. Re3+ Ka2 107. Kd2 Kb1 108. Ke1
+c1=R# {Black mates} 0-1
 
 [Event "?"]
 [Site "?"]
-[Date "2026.12.27"]
+[Date "2027.01.01"]
 [Round "3"]
-[White "v2"]
-[Black "v3"]
-[Result "*"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:44:04.159 EST"]
-[GameStartTime "2026-12-27T23:44:03.926 EST"]
-[PlyCount "0"]
-[Termination "unterminated"]
-[TimeControl "0.1"]
+[White "single_thread"]
+[Black "twelve_threads"]
+[Result "1-0"]
+[ECO "A00"]
+[GameDuration "00:00:19"]
+[GameEndTime "2027-01-01T23:56:30.197 EST"]
+[GameStartTime "2027-01-01T23:56:10.961 EST"]
+[Opening "Mieses Opening"]
+[PlyCount "123"]
+[TimeControl "10"]
 
-{No result} *
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "1"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:03"]
-[GameEndTime "2026-12-27T23:50:16.149 EST"]
-[GameStartTime "2026-12-27T23:50:12.991 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
+1. d3 {0.50s} d6 {0.50s} 2. Bg5 Bg4 3. Nd2 Nd7 4. Ngf3 Ngf6 5. Nd4 d5 6. Bh4 e5
+7. Nb5 Bb4 8. Rc1 c6 9. Bxf6 Nxf6 10. c3 Be7 11. Na3 Bxa3 12. bxa3 Qd6 13. Qa4
+Qc5 14. Nb3 Qb6 15. Qb4 Qxb4 16. axb4 O-O-O 17. Nc5 Kc7 18. d4 Rhe8 19. e3 Bf5
+20. Bd3 Bxd3 21. Nxd3 exd4 22. cxd4 Kb6 23. O-O Ne4 24. Rc2 Rd6 25. Ne5 Re7
+26. Rb1 Rf6 27. Kf1 Kb5 28. Kg1 Kb6 29. Kf1 Kb5 30. Kg1 Ka4 31. Rbb2 Rf5 32. Kf1
+Kb5 33. Ke1 Ka4 34. Kf1 Kb5 35. Ke1 Ka6 36. Rb3 Kb6 37. Kf1 Kb5 38. Kg1 Ka4
+39. Kf1 Kb5 40. Ke1 Ka4 41. Kf1 Rh5 42. Nf3 Kb5 43. Kg1 Ka4 44. Kf1 Kb5 45. Ra3
+Kb6 46. Rd3 Re6 47. Kg1 Kb5 48. Ra3 Kb6 49. Ne5 Rf5 50. b5 Rfxe5 51. bxc6 Rg5
+52. Rb3+ Ka5 53. cxb7 Rxg2+ 54. Kxg2 Rg6+ 55. Kf1 Rb6 56. Rxb6 Ng3+ 57. hxg3
+axb6 58. b8=Q Ka4 59. Qa7+ Kb4 60. Rb2+ Kc3 61. Qa3+ Kc4 62. Rb4# {White mates}
+1-0
 
 [Event "?"]
 [Site "?"]
-[Date "2026.12.27"]
-[Round "2"]
-[White "v3"]
-[Black "v2"]
-[Result "0-1"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:50:16.470 EST"]
-[GameStartTime "2026-12-27T23:50:16.153 EST"]
-[PlyCount "0"]
-[Termination "illegal move"]
-[TimeControl "0.1"]
-
-{White makes an illegal move: a7a6} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "3"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:50:21.477 EST"]
-[GameStartTime "2026-12-27T23:50:16.472 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
+[Date "2027.01.01"]
 [Round "4"]
-[White "v3"]
-[Black "v2"]
+[White "twelve_threads"]
+[Black "single_thread"]
 [Result "0-1"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:50:21.774 EST"]
-[GameStartTime "2026-12-27T23:50:21.479 EST"]
-[PlyCount "0"]
-[Termination "illegal move"]
-[TimeControl "0.1"]
+[ECO "A00"]
+[GameDuration "00:00:17"]
+[GameEndTime "2027-01-01T23:56:48.127 EST"]
+[GameStartTime "2027-01-01T23:56:30.198 EST"]
+[Opening "Mieses Opening"]
+[PlyCount "222"]
+[Termination "time forfeit"]
+[TimeControl "10"]
 
-{White makes an illegal move: a7a6} 0-1
+1. d3 {0.51s} Nc6 {0.50s} 2. Nc3 e6 3. Be3 Bb4 4. Nf3 Qf6 5. Bd2 Nge7 6. Rb1 Qf5
+7. Ra1 Qf6 8. Rb1 Qf5 9. Ne4 Nd5 10. Bxb4 Ndxb4 11. Nc3 Qa5 12. Ra1 Nd5 13. Qd2
+Nxc3 14. Qxc3 Qxc3+ 15. bxc3 O-O 16. Rb1 e5 17. Rb5 Re8 18. Nd2 Rb8 19. Nc4 d6
+20. Na5 Bd7 21. Kd1 Re6 22. Nxc6 Bxc6 23. Rb3 Rg6 24. Rg1 Rh6 25. Rh1 Rg6
+26. Rg1 Rh6 27. Rh1 e4 28. dxe4 Bxe4 29. c4 Rf6 30. f3 Bc6 31. Ra3 Ra8 32. Re3
+Kf8 33. Kc1 Rf4 34. Rc3 Rf5 35. Kb1 Rc5 36. Rg1 d5 37. e3 Bb5 38. Bd3 Bxc4
+39. Ka1 Kg8 40. Rb1 b5 41. Bxc4 dxc4 42. Ra3 Rh5 43. Rd1 Kf8 44. Rh1 Rd5 45. Kb2
+Rd2 46. Rg1 Re2 47. e4 b4 48. Ra5 Rd2 49. Rb5 b3 50. axb3 cxb3 51. Kxb3 Ke8
+52. Kb2 Ke7 53. Kc3 Rd6 54. Ra1 Rc6+ 55. Kb2 Rd6 56. Rb7 Rb6+ 57. Rxb6 cxb6
+58. Kb1 Kd6 59. Kc1 Ke5 60. Ra3 Ke6 61. Kb2 Ke7 62. Ka1 Ke6 63. Kb1 Ke7 64. Ka1
+Ke6 65. Kb1 Ke7 66. Kc1 Ke6 67. Kb2 Ke7 68. Kc1 Kd6 69. Rd3+ Ke6 70. Ra3 Ke7
+71. Kb1 Kd6 72. f4 Ke6 73. Kc1 Kf6 74. Kb1 Ke6 75. Rg3 g6 76. Ra3 Ke7 77. Ka1
+Ke6 78. Kb1 Ke7 79. Ka1 Ke6 80. Kb2 Kf6 81. Kc1 Ke7 82. Kb1 Ke6 83. Kc1 Ke7
+84. Kb1 Ke6 85. Kc1 Kf6 86. Rd3 Ke7 87. Ra3 Kf6 88. Kb2 Kg7 89. Kb1 Rd8 90. Kc1
+Rd7 91. e5 Kh6 92. Rc3 Kg7 93. Ra3 Kh6 94. Rc3 Kg7 95. Kb2 Rd2 96. Rg3 Rf2
+97. Ra3 Rxg2 98. e6 a5 99. exf7 Rxh2 100. Rb3 Rf2 101. Kb1 Rxf4 102. Rxb6 Rxf7
+103. Rb5 a4 104. Kb2 Kh6 105. Rb4 Ra7 106. Kc1 a3 107. Rb3 a2 108. Kd1 a1=R+
+109. Kd2 Rd7+ 110. Ke2 Rad1 111. Ke3 Rc7 {White loses on time} 0-1
 
 [Event "?"]
 [Site "?"]
-[Date "2026.12.27"]
+[Date "2027.01.01"]
 [Round "5"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:50:26.779 EST"]
-[GameStartTime "2026-12-27T23:50:21.775 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
+[White "single_thread"]
+[Black "twelve_threads"]
+[Result "1-0"]
+[ECO "A00"]
+[GameDuration "00:00:17"]
+[GameEndTime "2027-01-01T23:57:05.822 EST"]
+[GameStartTime "2027-01-01T23:56:48.128 EST"]
+[Opening "Mieses Opening"]
+[PlyCount "175"]
+[TimeControl "10"]
 
-{White loses on time} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "1"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:51:50.485 EST"]
-[GameStartTime "2026-12-27T23:51:45.480 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "2"]
-[White "v3"]
-[Black "v2"]
-[Result "0-1"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:51:50.779 EST"]
-[GameStartTime "2026-12-27T23:51:50.487 EST"]
-[PlyCount "0"]
-[Termination "illegal move"]
-[TimeControl "0.1"]
-
-{White makes an illegal move: a7a6} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "3"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:51:55.787 EST"]
-[GameStartTime "2026-12-27T23:51:50.781 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "4"]
-[White "v3"]
-[Black "v2"]
-[Result "0-1"]
-[GameDuration "00:00:00"]
-[GameEndTime "2026-12-27T23:51:56.105 EST"]
-[GameStartTime "2026-12-27T23:51:55.788 EST"]
-[PlyCount "0"]
-[Termination "illegal move"]
-[TimeControl "0.1"]
-
-{White makes an illegal move: a7a6} 0-1
-
-[Event "?"]
-[Site "?"]
-[Date "2026.12.27"]
-[Round "5"]
-[White "v2"]
-[Black "v3"]
-[Result "0-1"]
-[GameDuration "00:00:05"]
-[GameEndTime "2026-12-27T23:52:01.112 EST"]
-[GameStartTime "2026-12-27T23:51:56.106 EST"]
-[PlyCount "0"]
-[Termination "time forfeit"]
-[TimeControl "0.1"]
-
-{White loses on time} 0-1
+1. d3 {0.50s} d6 {0.50s} 2. Bg5 Bg4 3. Nd2 Nd7 4. Ngf3 Ngf6 5. Nd4 d5 6. Bh4 e5
+7. Nb5 Bb4 8. Bg3 Ke7 9. c3 Ba5 10. d4 exd4 11. Nxd4 Nc5 12. N2b3 Bb6 13. Nxc5
+Bxc5 14. Qb3 Rb8 15. Nb5 Rc8 16. Nxa7 Ra8 17. Nb5 Ne4 18. Nxc7 Bxf2+ 19. Bxf2
+Qxc7 20. Bd4 Ke6 21. Bxg7 Rhg8 22. Rd1 Rxg7 23. Qxd5+ Kf6 24. Qxe4 Rxa2 25. Qd4+
+Qe5 26. Qb6+ Be6 27. Qxb7 Rg4 28. Qb6 Rf4 29. Rd2 Kg6 30. Rd3 Ra1+ 31. Rd1 Ra2
+32. e3 Re4 33. Bd3 Kh6 34. Bxe4 Qxe4 35. O-O Kg7 36. Rf4 Qe5 37. Rd8 Ra1+
+38. Kf2 Rh1 39. h3 Ra1 40. Qb4 Rc1 41. Qf8+ Kg6 42. Qg8+ Qg7 43. Qxg7+ Kxg7
+44. Rb4 Kf6 45. Rb7 Kg7 46. Rb4 Kf6 47. Rb7 Bc4 48. Kf3 Ke5 49. Kg3 Re1 50. Kf2
+Rf1+ 51. Kg3 Re1 52. Kf2 Rf1+ 53. Kg3 Ke6 54. Rc8 Bd3 55. Rcc7 Bg6 56. Rb6+ Kd5
+57. Rd7+ Kc5 58. Rb4 Kc6 59. Rbb7 Be4 60. Rxf7 Re1 61. Kf2 Ra1 62. Rbd7 Rc1
+63. Kg3 Re1 64. Kf2 Rc1 65. Kg3 Re1 66. Kf2 Rb1 67. Rc7+ Kb6 68. Rce7 Rxb2+
+69. Ke1 Bxg2 70. Rf6+ Bc6 71. Rxh7 Rc2 72. Rg7 Rxc3 73. Kd2 Rb3 74. Rf4 Ka6
+75. Rd4 Rb2+ 76. Kc1 Rf2 77. Kb1 Rf3 78. Rd6 Kb6 79. Rgg6 Rf1+ 80. Kb2 Rf2+
+81. Kb1 Rf1+ 82. Kb2 Rf2+ 83. Kb3 Kb5 84. Rxc6 Re2 85. Rce6 Rxe3+ 86. Rxe3 Kc5
+87. Rd3 Kb5 88. Rd5# {White mates} 1-0
 

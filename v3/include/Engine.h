@@ -712,7 +712,6 @@ private:
 
     // Multithreading stuff.
     std::atomic<bool> stop_search_{true};
-    std::atomic<bool> search_requested_{false};
 
     std::atomic<int> time_limit_ms_{};
     // std::atomic<std::chrono::time_point<std::chrono::steady_clock>> start_clock_{};
@@ -720,11 +719,14 @@ private:
 
     unsigned int threads_;
 
-    ThreadPool pool_;
+
+    std::atomic<unsigned> search_generation_{};
+    std::atomic<unsigned int> finished_search_{};
 
     // Only main thread reads/writes it
     uint32_t time_nodes_{};
 
+    ThreadPool pool_;
 };
 
 
@@ -867,6 +869,9 @@ public:
 
     template <Color side_to_move>
     int eval_side();
+
+    template <Color c, uint8_t piece>
+    int eval_piece() const noexcept;
 
 
     void start_game();

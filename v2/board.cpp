@@ -2207,21 +2207,22 @@ void Board::parse_go(std::istream &iss)
 
 void Board::parse_time(std::istream &iss)
 {
-    // std::vector<std::string> vec;
-    // std::string temp;
-    // while (iss >> temp)
-    // {
-    //     vec.push_back(temp);
-    // }
-    // int fullTimeWhite = std::stoi(vec[0]);
-    // int fullTimeBlack = std::stoi(vec[2]);
-    // int incTimeWhite = std::stoi(vec[4]);
-    // int incTimeBlack = std::stoi(vec[6]);
-    // int myTime = sideToMove ? fullTimeBlack : fullTimeWhite;
-    // int myInc = sideToMove ? incTimeBlack : incTimeWhite;
-    // timeLimitMs = (myTime / 20) + (myInc / 2);
-    timeLimitMs = 5000;
+    std::vector<std::string> vec;
+    std::string temp;
+    while (iss >> temp)
+    {
+        vec.push_back(temp);
+    }
+    int fullTimeWhite = std::stoi(vec[0]);
+    int fullTimeBlack = std::stoi(vec[2]);
+    int incTimeWhite = std::stoi(vec[4]);
+    int incTimeBlack = std::stoi(vec[6]);
+    int myTime = sideToMove ? fullTimeBlack : fullTimeWhite;
+    int myInc = sideToMove ? incTimeBlack : incTimeWhite;
+    timeLimitMs = (myTime / 20) + (myInc / 2);
+    // timeLimitMs = 5000;
     start_game();
+
 }
 
 void Board::start_game()

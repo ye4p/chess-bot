@@ -923,6 +923,7 @@ Move Board::root_search(uint8_t depth) {
         // if no legal moves are found
     }
 
+
     return best_move;
 }
 
@@ -939,7 +940,7 @@ int Board::search(uint8_t depth, int alpha, int beta) {
             // std::cout << "elapsed " << elapsed << " ms\n";
 
             if (elapsed >= engine_.time_limit_ms_.load(std::memory_order_relaxed)) {
-                engine_.search_requested_.store(false, std::memory_order_relaxed);
+                // engine_.search_requested_.store(false, std::memory_order_relaxed);
                 engine_.stop_search_.store(true, std::memory_order_relaxed);
             }
         }
@@ -1005,6 +1006,9 @@ int Board::search(uint8_t depth, int alpha, int beta) {
         undo_move<side_to_move>(move_list_[i]);
         --ply_counter_;
 
+        if (engine_.stop_search_.load(std::memory_order_relaxed))
+            return 0;
+
         if (score > best) {
             best = score;
             best_move = move_list_[i];
@@ -1037,20 +1041,27 @@ template <Color side_to_move, ThreadType thread_type>
 int Board::quiescence(int alpha, int beta, uint8_t depth) {
     constexpr Color enemy = static_cast<Color>(!static_cast<bool>(side_to_move));
 
-    // if constexpr (thread_type == ThreadType::Main) {
-    //     ++engine_.time_nodes_;
-    //     if ((engine_.time_nodes_ & 2047) == 0) {
-    //         int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_).count();
+    if constexpr (thread_type == ThreadType::Main) {
+        ++engine_.time_nodes_;
+        if ((engine_.time_nodes_ & 31) == 0) {
+            int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_).count();
 
-    //         if (elapsed > engine_.time_limit_ms_.load(std::memory_order_relaxed)) {
-    //             engine_.search_requested_.store(false, std::memory_order_relaxed);
-    //             engine_.stop_search_.store(true, std::memory_order_relaxed);
-    //         }
-    //     }
-    // }
+            if (elapsed >= engine_.time_limit_ms_.load(std::memory_order_relaxed)) {
+                // engine_.search_requested_.store(false, std::memory_order_relaxed);
+                engine_.stop_search_.store(true, std::memory_order_relaxed);
+            }
+        }
+    }
 
-    // if (engine_.stop_search_.load(std::memory_order_relaxed))
-    //     return 0;
+    if (engine_.stop_search_.load(std::memory_order_relaxed))
+        return 0;
+
+    uint8_t repetitions = repetition_count();
+
+    if (repetitions >= 2) {
+        constexpr int contempt = 10000;  // the repetition penalty
+        return (ply_counter_ % 2 == 0) ? -contempt : contempt;
+    }
 
     if (ply_counter_ >= MAX_PLY) return evaluate<side_to_move>();
 
@@ -1089,6 +1100,8 @@ int Board::quiescence(int alpha, int beta, uint8_t depth) {
         --ply_counter_;
         undo_move<side_to_move>(move_list_[i]);
 
+        if (engine_.stop_search_.load(std::memory_order_relaxed))
+            return 0;
 
         if (score > best)
             best = score;
@@ -1136,87 +1149,105 @@ int Board::evaluate() {
 
 template <Color side_to_move>
 int Board::eval_side() {
-    const auto [ start_idx, end_idx ] = [] -> std::pair<uint8_t, uint8_t> {
-        if constexpr (side_to_move == Color::White)
-            return {0, 6};
-        else
-            return {6, 12};
-    }();
     int val = 0;
 
-    constexpr bool black = side_to_move == Color::Black;
-    constexpr int sign = black ? -1 : 1;
+    if constexpr (side_to_move == Color::White) {
+        val += eval_piece<side_to_move, 0>();
+        val += eval_piece<side_to_move, 1>();
+        val += eval_piece<side_to_move, 2>();
+        val += eval_piece<side_to_move, 3>();
+        val += eval_piece<side_to_move, 4>();
+        val += eval_piece<side_to_move, 5>();
+    } else {
+        val += eval_piece<side_to_move, 6>();
+        val += eval_piece<side_to_move, 7>();
+        val += eval_piece<side_to_move, 8>();
+        val += eval_piece<side_to_move, 9>();
+        val += eval_piece<side_to_move, 10>();
+        val += eval_piece<side_to_move, 11>();
+    }
 
-    constexpr std::array<int, 3> sides = {-1, 0, 1};
-    constexpr std::array<int, 2> up = {1, 2};
+    return val;
 
-    for (size_t i = start_idx; i < end_idx; ++i) {
-        uint64_t bb = bbs_[i];
+    // constexpr std::array<int, 3> sides = {-1, 0, 1};
+    // constexpr std::array<int, 2> up = {1, 2};
 
-        const uint8_t piece_num = i % 6;
+    //     // evaluate king safety
+    //     int rank = sq / 8;
+    //     int file = sq % 8;
 
-        if (!piece_num) {
-            val += -sign * 20 * std::popcount(bbs_[i] & (bbs_[i] << 8));
-            // continue;
-        }
+    //     for (size_t side = 0; side < sides.size(); ++side) {
+    //         for (size_t j = 0; j < up.size(); ++j) {
+    //             int new_rank = rank + sign * up[j];
+    //             int new_file = file + sides[side];
 
+    //             if (new_rank < 0 || new_rank >= 8 || new_file < 0 || new_file >= 8) continue;
+
+    //             int new_sq = new_rank * 8 + new_file;
+
+    //             // Encourage presence of friendly pawns before king
+    //             if (bbs_[black ? 6 : 0] & (1ULL << new_sq))
+    //                 val += sign * 4 * (3 - up[j]); // * static_cast<int>(stage);
+
+    //             // Discourage presence of enemy pawns before king
+    //             if (bbs_[black ? 0 : 6] & (1ULL << new_sq))
+    //                 val += -sign * 4 * (3 - up[j]);
+    //         }
+    //     }
+}
+
+template <Color c, uint8_t piece>
+int Board::eval_piece() const noexcept {
+    constexpr uint8_t p = piece % 6;
+    uint64_t bb = bbs_[piece];
+    constexpr int sign = c == Color::Black ? -1 : 1;
+
+    int val = 0;
+
+    if constexpr (p == 0) {
+        val += -sign * 20 * std::popcount(bbs_[piece] & (bbs_[piece] << 8));
         uint8_t sq;
         while (bb) {
             sq = pop_lsb(bb);
-
-            switch (piece_num) {
-                case 1:
-                    val += sign * 4 * std::popcount(engine_.knight_masks_[sq] & ~occupancies_[side_to_move]);
-                    break;
-                case 2:
-                    val += sign * 3 * std::popcount(engine_.get_bishop_attacks(sq, occupancies_all_) & ~occupancies_[side_to_move]);
-                    break;
-                case 3:
-                    val += sign * 2 * std::popcount(engine_.get_rook_attacks(sq, occupancies_all_) & ~occupancies_[side_to_move]);
-                    break;
-                case 4:
-                    val += sign * std::popcount((engine_.get_bishop_attacks(sq, occupancies_all_) | engine_.get_rook_attacks(sq, occupancies_all_)) & ~occupancies_[side_to_move]);
-                    break;
-                case 5:
-                    // evaluate king safety
-                    int rank = sq / 8;
-                    int file = sq % 8;
-
-                    for (size_t side = 0; side < sides.size(); ++side) {
-                        for (size_t j = 0; j < up.size(); ++j) {
-                            int new_rank = rank + sign * up[j];
-                            int new_file = file + sides[side];
-
-                            if (new_rank < 0 || new_rank >= 8 || new_file < 0 || new_file >= 8) continue;
-
-                            int new_sq = new_rank * 8 + new_file;
-
-                            // Encourage presence of friendly pawns before king
-                            if (bbs_[black ? 6 : 0] & (1ULL << new_sq))
-                                val += sign * 4 * (3 - up[j]); // * static_cast<int>(stage);
-
-                            // Discourage presence of enemy pawns before king
-                            if (bbs_[black ? 0 : 6] & (1ULL << new_sq))
-                                val += -sign * 4 * (3 - up[j]);
-                        }
-                    }
-                    break;
+            val += sign * engine_.PST[p][c == Color::Black ? 63 - sq : sq];
+        }
+    } else if (p >= 1 && p < 5) {
+        uint8_t sq;
+        while (bb) {
+            sq = pop_lsb(bb);
+            if constexpr (p == 1) {
+                val += sign * 4 * std::popcount(engine_.knight_masks_[sq] & ~occupancies_[c]);
+            } else if (p == 2) {
+                val += sign * 3 * std::popcount(engine_.get_bishop_attacks(sq, occupancies_all_) & ~occupancies_[c]);
+            } else if (p == 3) {
+                val += sign * 2 * std::popcount(engine_.get_rook_attacks(sq, occupancies_all_) & ~occupancies_[c]);
+            } else if (p == 4) {
+                val += sign * std::popcount((engine_.get_bishop_attacks(sq, occupancies_all_) | engine_.get_rook_attacks(sq, occupancies_all_)) & ~occupancies_[c]);
             }
 
-            val += engine_.piece_value_arr[i];
-
-            if (piece_num < 5)
-               val += sign * engine_.PST[piece_num][black ? 63 - sq : sq];
+            val += sign * engine_.PST[p][c == Color::Black ? 63 - sq : sq];
         }
+    } else { // p == 5
+
+    }
+
+
+    if constexpr (p < 5) {
+        val += std::popcount(bbs_[piece]) * engine_.piece_value_arr[piece];
     }
 
     return val;
 }
 
+
+
 template <ThreadType tt>
 void Board::run() {
+    unsigned last_generation = 0;
     while (true) {
-        engine_.search_requested_.wait(false);
+        // engine_.search_requested_.wait(false);
+        engine_.search_generation_.wait(last_generation);
+        last_generation = engine_.search_generation_.load();
 
         // setting the board
         *this = *engine_.main_board_;
@@ -1225,8 +1256,13 @@ void Board::run() {
         Move best_move{};
         Move candidate{};
 
+        uint8_t starting_idx;
+        if constexpr (tt == ThreadType::Main) 
+            starting_idx = 1;
+        else
+            starting_idx = id_;
         // Now we do the search
-        for (uint8_t i = 1; i < 255; ++i) {
+        for (uint8_t i = starting_idx; i < 255; ++i) {
             if constexpr (tt == ThreadType::Main)
                 candidate = side_to_move_ == Color::White ? root_search<Color::White, tt>(i) : root_search<Color::Black, tt>(i);
             else 
@@ -1237,7 +1273,18 @@ void Board::run() {
             best_move = candidate;
         }
 
+        engine_.finished_search_.fetch_add(1, std::memory_order_relaxed);
+        engine_.finished_search_.notify_all();
+
         if constexpr (tt == ThreadType::Main) {
+            unsigned int old = engine_.finished_search_.load(std::memory_order_acquire);
+            while (old != engine_.threads_) {
+                //std::this_thread::yield();
+                engine_.finished_search_.wait(old, std::memory_order_relaxed);
+                // std::cout << "currently " << old << " threads finished\n";
+                old = engine_.finished_search_.load(std::memory_order_acquire);
+            }
+            engine_.finished_search_.store(0);
             // int elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - engine_.start_clock_).count();
             // std::cout << "elapsed " << elapsed << " seconds before returned move\n";
             std::cout << "bestmove " << (best_move == Move{} ? move_to_code(candidate) : move_to_code(best_move)) << std::endl;

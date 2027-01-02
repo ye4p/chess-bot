@@ -22,7 +22,7 @@ Move::Move(uint16_t from_to) : data_(from_to) {}
 
 void Move::save_undo(uint8_t castling_rights, int8_t captured_piece, int8_t en_passant_square, uint8_t half_move_clock) {
     data_ |= (castling_rights << 16) |
-        ((captured_piece & 0xFF) << 24) |
+        ((static_cast<uint64_t>(captured_piece) & 0xFF) << 24) |
         ((static_cast<uint64_t>(en_passant_square) & 0xFF) << 32) |
         (static_cast<uint64_t>(half_move_clock) << 40);
 }
@@ -691,7 +691,7 @@ void Board::uci_loop()
         }
         else if (token == "stop")
         {
-            engine_.search_requested_.store(false, std::memory_order_relaxed);
+            // engine_.search_requested_.store(false, std::memory_order_relaxed);
             engine_.stop_search_.store(true, std::memory_order_relaxed);
         }
         else if (token.starts_with("setoption"))
@@ -827,7 +827,7 @@ void Board::parse_time(std::istream &iss)
 
     int limit;
     if (my_time < 20) 
-        limit = my_time;
+        limit = 1;
     else
         limit = (my_time / 20) + (my_inc / 2);
 
@@ -875,9 +875,12 @@ void Board::main_run() {
     // engine_.start_clock_.store(std::chrono::steady_clock::now());
     engine_.start_clock_ = std::chrono::steady_clock::now(); 
     // std::cout << "side: " << (side_to_move_ == Color::White ? "white" : "black") << '\n';
+
     engine_.stop_search_.store(false);
-    engine_.search_requested_.store(true);
-    engine_.search_requested_.notify_all();
+    engine_.search_generation_.fetch_add(1);
+    engine_.search_generation_.notify_all();
+    // engine_.search_requested_.store(true);
+    // engine_.search_requested_.notify_all();
 
 
     // while (engine_.board_copies_done_.load(std::memory_order_acquire) != engine_.pool_.get_worker_threads()) {
